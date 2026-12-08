@@ -1,0 +1,7 @@
+services:
+  mana:
+    build: .
+    container_name: mana-jornada-biblica
+    restart: unless-stopped
+    ports:
+      - "8080:80"

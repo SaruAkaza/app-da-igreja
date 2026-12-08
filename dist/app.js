@@ -1,0 +1,145 @@
+'use strict';
+const $ = s => document.querySelector(s);
+const icon = name => `<svg class="ico" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dateKey = (date=new Date()) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+const dayBefore = key => {const d=new Date(key+'T12:00:00');d.setDate(d.getDate()-1);return dateKey(d);};
+const KEY = 'mana-progress-v1';
+const freshState = () => ({name:'Peregrino',goal:1,xp:0,completed:[],history:{},mistakes:[],correct:0,answered:0});
+let state=freshState(), storageOK=true;
+try {const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.completed)&&s.history&&typeof s.history==='object')state={...state,...s,completed:s.completed.filter(id=>LESSONS.some(l=>l.id===id)),goal:[1,2,3].includes(s.goal)?s.goal:1,mistakes:Array.isArray(s.mistakes)?s.mistakes.filter(m=>LESSONS.some(l=>l.id===m.id&&l.questions[m.index])):[]};}catch(e){storageOK=false;}
+let activeUnit=0, currentPage='jornada', session=null, toastTimer;
+const unlocked = i => i===0 || state.completed.includes(LESSONS[i-1].id);
+const nextLesson = () => LESSONS.find(l=>!state.completed.includes(l.id));
+activeUnit=(nextLesson()||LESSONS[LESSONS.length-1]).unit;
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(state));storageOK=true;}catch(e){storageOK=false;toast('Não foi possível salvar. Seu progresso ficará apenas nesta sessão.');}}
+function toast(message){$('#toast').textContent=message;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),4500);}
+function streak(){let key=state.history[dateKey()]?dateKey():dayBefore(dateKey()),total=0;while(state.history[key]){total++;key=dayBefore(key);}return total;}
+function bestStreak(){let best=0;for(const key of Object.keys(state.history)){let n=0,d=key;while(state.history[d]){n++;d=dayBefore(d);}best=Math.max(best,n);}return best;}
+function activity(xp){const today=dateKey();state.history[today]=(state.history[today]||0)+1;state.xp+=xp;persist();}
+function warning(){return storageOK?'':'<div class="storage-warning">O armazenamento está indisponível. O progresso será mantido apenas enquanto esta página estiver aberta.</div>';}
+function updateChrome(){
+ $('#top-xp').textContent=state.xp;$('#top-streak').textContent=streak();$('#profile-name').textContent=state.name;
+ const initial=(state.name||'P').trim().charAt(0).toUpperCase();$('#avatar').textContent=initial;$('#top-profile').textContent=initial;
+ $('#review-dot').hidden=!state.mistakes.length;
+ document.querySelectorAll('[data-nav]').forEach(a=>{a.classList.toggle('active',a.dataset.nav===currentPage);if(a.dataset.nav===currentPage)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ renderRight();
+}
+function renderRight(){
+ const today=dateKey(),count=state.history[today]||0,percent=Math.min(100,count/state.goal*100),d=new Date(),day=d.getDay();d.setDate(d.getDate()-((day+6)%7));
+ const week=Array.from({length:7},(_,i)=>{const key=dateKey(d);const html=`<div class="weekday ${key===today?'today':''} ${state.history[key]?'done':''}" title="${key}${state.history[key]?' · Estudo concluído':''}"><span>${['S','T','Q','Q','S','S','D'][i]}</span><span class="day-dot">${state.history[key]?icon('check'):'·'}</span></div>`;d.setDate(d.getDate()+1);return html;}).join('');
+ $('#rightbar').innerHTML=`<section class="side-card"><div class="side-card-title"><h3>Seu propósito de hoje</h3><button class="text-link" data-settings>Editar</button></div><div class="goal-row"><span class="goal-icon">${icon('spark')}</span><div><strong>${count>=state.goal?'Meta alcançada!':'Um passo por dia'}</strong><p>${state.goal} ${state.goal===1?'lição para cultivar':'lições para cultivar'} o hábito</p></div></div><div class="progress" role="progressbar" aria-label="Meta diária" aria-valuenow="${Math.min(count,state.goal)}" aria-valuemin="0" aria-valuemax="${state.goal}"><div class="progress-fill" style="width:${percent}%"></div></div><div class="goal-bottom"><span>${Math.min(count,state.goal)} de ${state.goal} ${state.goal===1?'lição':'lições'}</span><span>${Math.round(percent)}%</span></div></section>
+ <section class="side-card streak-card"><div class="streak-head"><span class="streak-illustration">${icon('fire')}</span><div><div class="streak-number">${streak()} <small>${streak()===1?'dia de constância':'dias de constância'}</small></div><p>${streak()?'Sua jornada está florescendo.':'Todo hábito começa com um dia.'}</p></div></div><div class="week" aria-label="Estudos nesta semana">${week}</div><p class="streak-foot">${count?'Um passo dado. Um pouco mais perto.':'Hoje é um bom dia para começar.'}</p></section>
+ <section class="side-card verse-card"><span class="eyebrow">PARA LEVAR COM VOCÊ</span><div class="verse-mark" aria-hidden="true">“</div><blockquote>A tua palavra ilumina meus passos e clareia o meu caminho.</blockquote><div class="verse-ref">Salmo 119:105</div><p class="verse-note">Paráfrase para reflexão</p></section><div class="bottom-tip">${icon('leaf')}<p>Não é sobre a pressa de terminar.<br>É sobre o que fica pelo caminho.</p></div>`;
+}
+function renderJourney(){
+ const next=nextLesson(),unit=UNITS[activeUnit],lessons=LESSONS.filter(l=>l.unit===activeUnit),done=lessons.filter(l=>state.completed.includes(l.id)).length;
+ $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><h1>${state.completed.length?'Bom ter você por aqui':'Uma nova jornada começa'} <span class="wave">☀</span></h1><p>Um pouco da Palavra, um novo olhar para o seu dia.</p></div>
+ <section class="welcome-banner"><div class="banner-copy"><span class="eyebrow">RAÍZES NA PALAVRA. FRUTOS NA VIDA.</span><h2>Pequenos passos.<br>Grandes descobertas.</h2><p>Conheça a Bíblia e cultive um hábito que transforma de dentro para fora.</p><span class="banner-pill">${icon('clock')} Cerca de 3 minutos por lição</span></div><img class="banner-lamb" src="lamb.svg" alt="Uma ovelhinha lendo um livro em um jardim"></section>
+ <div class="section-heading"><h2>Sua trilha de descobertas</h2><span class="sub">${state.completed.length} de ${LESSONS.length} lições</span></div><div class="trail-tabs" role="tablist" aria-label="Unidades">${UNITS.map((u,i)=>`<button class="trail-tab ${i===activeUnit?'active':''}" role="tab" aria-selected="${i===activeUnit}" data-unit="${i}">${String(i+1).padStart(2,'0')} · ${u.short}</button>`).join('')}</div>
+ <section aria-label="${unit.title}"><div class="unit-header"><span class="unit-emblem">${icon(unit.icon)}</span><div><span class="eyebrow">UNIDADE ${String(activeUnit+1).padStart(2,'0')}</span><h3>${unit.title}</h3><p>${unit.subtitle}</p></div><span class="unit-counter">${done} / 3</span></div><div class="path"><div class="path-line" aria-hidden="true"></div>${lessons.map(l=>{const i=LESSONS.indexOf(l),complete=state.completed.includes(l.id),locked=!unlocked(i),current=next?.id===l.id;return `<div class="lesson-stop ${current?'current':''}"><button class="node ${complete?'completed':locked?'locked':''}" data-lesson="${l.id}" aria-label="${esc(l.title)}${locked?' — bloqueada':complete?' — concluída, revisar':' — começar'}" ${locked?'aria-disabled="true"':''}>${icon(complete?'check':locked?'lock':l.icon)}</button>${current?'<span class="node-label">COMECE AQUI</span>':''}<span class="lesson-name">${l.title}</span></div>`;}).join('')}<span class="path-decoration" aria-hidden="true">${icon('leaf')}</span><div class="path-end">${icon(done===3?'check':'spark')} ${done===3?'Unidade concluída. Cada descoberta deixa raízes.':'Cada descoberta é uma semente. Vamos plantar?'}</div></div></section>${warning()}</div>`;
+}
+function renderLibrary(filter=''){
+ const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const query=normalize(filter);
+ const items=UNITS.map((u,i)=>{const found=LESSONS.filter(l=>l.unit===i&&normalize(l.title+' '+l.ref+' '+l.theme+' '+l.reading).includes(query));return found.length?`<section class="library-unit"><h2>${u.title}<small>UNIDADE ${i+1}</small></h2><div class="library-list">${found.map(l=>`<button class="library-item" data-reading="${l.id}"><span class="library-icon">${icon(l.icon)}</span><span><h3>${l.title}</h3><p>${l.ref} · ${l.theme}</p></span>${icon('chevron')}</button>`).join('')}</div></section>`:'';}).join('');
+ if($('#library-results')){$('#library-results').innerHTML=items||'<p class="muted small">Nenhuma leitura encontrada. Tente “Gênesis”, “Jesus” ou “cuidado”.</p>';return;}
+ $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><span class="eyebrow muted">UM LUGAR PARA VOLTAR</span><h1 style="margin-top:10px">Biblioteca de descobertas</h1><p>Leia, relembre e encontre um pouco de inspiração.</p></div><div class="search-wrap"><input id="library-search" type="search" placeholder="Buscar por história, tema ou referência…" aria-label="Buscar leituras bíblicas"></div><div id="library-results">${items}</div><p class="muted small">Os textos são resumos originais para estudo. As referências ajudam você a ler a passagem completa na tradução bíblica de sua preferência.</p></div>`;
+ $('#library-search').addEventListener('input',e=>renderLibrary(e.target.value));
+}
+function renderReview(){
+ const n=state.mistakes.length;
+ $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><span class="eyebrow muted">APRENDER TAMBÉM É REVISITAR</span><h1 style="margin-top:10px">O que fica cria raízes.</h1><p>Volte às suas descobertas e pratique no seu ritmo.</p></div><div class="review-grid"><div class="metric"><strong>${state.completed.length}</strong><span>lições concluídas</span></div><div class="metric"><strong>${n}</strong><span>${n===1?'questão para revisar':'questões para revisar'}</span></div></div>${n?`<div class="intro-card">${icon('repeat')}<div><h3>Uma nova chance de descobrir</h3><p>Revise até 5 questões em que teve dificuldade. Uma resposta de cada vez.</p></div></div><button class="btn primary wide" data-review>Começar revisão · +10 XP ${icon('arrow')}</button>`:state.completed.length?`<div class="empty-state">${icon('check')}<h2>Tudo em dia por aqui!</h2><p>Você já reviu as questões pendentes. Pode revisitar uma lição para fortalecer o que aprendeu.</p><button class="btn secondary" data-repeat>Revisar uma lição ${icon('repeat')}</button></div>`:`<div class="empty-state">${icon('leaf')}<h2>Primeiro, plante uma semente.</h2><p>Conclua sua primeira lição. Depois, você encontrará aqui as questões que merecem um novo olhar.</p><a href="#jornada" class="btn primary">Ir para minha jornada ${icon('arrow')}</a></div>`}<p class="muted small" style="margin-top:25px">Errar faz parte. A revisão guarda as perguntas em que você teve dificuldade, mesmo após corrigi-las na lição.</p></div>`;
+}
+function renderAchievements(){
+ const badges=[['leaf','A primeira semente','Conclua sua primeira lição.',state.completed.length>=1,`${Math.min(state.completed.length,1)} / 1 lição`],['book','Raízes crescendo','Conclua 3 lições da jornada.',state.completed.length>=3,`${Math.min(state.completed.length,3)} / 3 lições`],['spark','Luz no caminho','Acumule 100 pontos de experiência.',state.xp>=100,`${Math.min(state.xp,100)} / 100 XP`],['fire','Um hábito floresce','Estude por 7 dias consecutivos.',bestStreak()>=7,`${Math.min(bestStreak(),7)} / 7 dias`],['heart','Uma jornada de amor','Conclua todas as 9 lições.',state.completed.length>=9,`${state.completed.length} / 9 lições`],['cup','Colheita de descobertas','Acumule 300 pontos de experiência.',state.xp>=300,`${Math.min(state.xp,300)} / 300 XP`]];
+ $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><span class="eyebrow muted">CELEBRE O CAMINHO</span><h1 style="margin-top:10px">Cada passo tem seu valor.</h1><p>Pequenos marcos de uma jornada que é só sua.</p></div><div class="achievement-grid">${badges.map(([ic,title,desc,earned,progress])=>`<section class="badge-card ${earned?'earned':''}"><div class="badge-medal">${icon(ic)}</div><h3>${title}</h3><p>${desc}</p><span class="badge-status">${earned?'✓ CONQUISTADO':progress}</span></section>`).join('')}</div>${warning()}</div>`;
+}
+function render(){updateChrome();({jornada:renderJourney,biblioteca:renderLibrary,revisao:renderReview,conquistas:renderAchievements}[currentPage])();}
+function navigate(){const page=location.hash.slice(1);currentPage=['jornada','biblioteca','revisao','conquistas'].includes(page)?page:'jornada';$('#main').innerHTML='';render();}
+function settings(){$('#name').value=state.name;$('#goal').value=state.goal;$('#settings-storage').textContent=storageOK?'':'O navegador está impedindo o salvamento permanente.';$('#settings-dialog').showModal();}
+function shuffle(arr){const out=[...arr];for(let i=out.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]];}return out;}
+function openLesson(id,readingOnly=false){
+ const lesson=LESSONS.find(l=>l.id===id);if(!lesson)return;const index=LESSONS.indexOf(lesson);
+ if(!readingOnly&&!unlocked(index)){toast('Conclua a lição anterior para abrir este próximo passo.');return;}
+ session={sessionId:crypto.randomUUID(),startedAt:Date.now(),lesson,readingOnly,mode:'lesson',stage:'reading',queue:lesson.questions.map((question,index)=>({question,id,index})),position:0,selected:null,wordOrder:[],checked:false,firstCorrect:0,attempted:new Set(),repeat:state.completed.includes(id),saved:false};
+ drawSession();$('#lesson-dialog').showModal();
+}
+function startReview(){if(!state.mistakes.length)return;const queue=shuffle(state.mistakes).slice(0,5).map(m=>({question:LESSONS.find(l=>l.id===m.id).questions[m.index],id:m.id,index:m.index}));session={sessionId:crypto.randomUUID(),startedAt:Date.now(),lesson:LESSONS.find(l=>l.id===queue[0].id),mode:'review',stage:'question',queue,position:0,selected:null,wordOrder:[],checked:false,firstCorrect:0,attempted:new Set(),saved:false};drawSession();$('#lesson-dialog').showModal();}
+function topLesson(progress,label){return `<div class="lesson-top"><button class="icon-button" data-close-lesson aria-label="Sair da lição">${icon('close')}</button><div class="progress" role="progressbar" aria-label="Progresso da lição" aria-valuenow="${Math.round(progress)}" aria-valuemin="0" aria-valuemax="100"><div class="progress-fill" style="width:${progress}%"></div></div><span>${label}</span></div>`;}
+function feedbackForm(){
+ return `<section class="quiz-feedback" aria-labelledby="feedback-title"><div class="feedback-heading"><span class="eyebrow">SUA OPINIÃO CULTIVA O MANÁ</span><h3 id="feedback-title">Como foi esse quiz para você?</h3><p>Leva só um instante e ajuda a melhorar as próximas descobertas.</p></div><form id="quiz-feedback-form"><fieldset><legend>A dificuldade estava…</legend><div class="difficulty-options">${[['very_easy','Muito fácil','☁'],['easy','Fácil','♧'],['balanced','Na medida','✧'],['hard','Difícil','△'],['very_hard','Muito difícil','◇']].map(([value,label,mark])=>`<label class="feedback-option"><input type="radio" name="difficulty" value="${value}" required><span><b aria-hidden="true">${mark}</b>${label}</span></label>`).join('')}</div></fieldset><fieldset><legend>Esse quiz foi útil para você? <small>(opcional)</small></legend><div class="helpful-options">${[['yes','Sim'],['partly','Em parte'],['no','Não']].map(([value,label])=>`<label class="feedback-option"><input type="radio" name="helpful" value="${value}"><span>${label}</span></label>`).join('')}</div></fieldset><label class="comment-label" for="feedback-comment">O que podemos melhorar? <small>(opcional)</small></label><textarea id="feedback-comment" name="comment" maxlength="1000" rows="3" placeholder="Alguma pergunta confusa, um problema ao usar ou uma ideia?"></textarea><label class="feedback-honeypot" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><p class="feedback-privacy">Não pedimos nome ou e-mail. Evite dados pessoais no comentário.</p><div class="feedback-actions"><button class="btn primary" type="submit">Enviar opinião ${icon('arrow')}</button><button class="text-link" type="button" data-skip-feedback>Agora não</button></div><p class="feedback-status" role="status" aria-live="polite"></p></form></section>`;
+}
+async function sendFeedback(form){
+ const s=session;if(!s||s.stage!=='result'||s.feedbackSending||s.feedbackSent)return;
+ if(!form.reportValidity())return;
+ const data=new FormData(form),button=form.querySelector('[type="submit"]'),status=form.querySelector('.feedback-status');
+ const payload={sessionId:s.sessionId,lessonId:s.mode==='review'?'revisao':s.lesson.id,mode:s.mode==='review'?'review':s.repeat?'repeat':'lesson',difficulty:data.get('difficulty'),helpful:data.get('helpful')||null,comment:data.get('comment')||'',website:data.get('website')||'',score:s.firstCorrect,total:s.queue.length,durationSeconds:Math.min(7200,Math.max(0,Math.round((Date.now()-s.startedAt)/1000)))};
+ s.feedbackSending=true;button.disabled=true;button.textContent='Enviando…';status.textContent='';
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+ try{
+ const response=await fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
+ if(!response.ok){if(response.status===429)throw new Error('limit');throw new Error('network');}
+ const result=await response.json();if(result.saved!==true)throw new Error('network');
+ s.feedbackSent=true;
+ form.innerHTML=`<div class="feedback-thanks" role="status">${icon('check')}<div><strong>Opinião recebida. Obrigado!</strong><p>Seu olhar ajuda o Maná a crescer e a acolher melhor cada pessoa.</p></div></div>`;
+ }catch(error){status.textContent=error.message==='limit'?'Recebemos muitas respostas desta conexão hoje. Tente novamente mais tarde.':'Não conseguimos enviar agora. Sua resposta continua aqui; tente novamente.';button.disabled=false;button.textContent='Tentar enviar novamente';}
+ finally{clearTimeout(timeout);s.feedbackSending=false;}
+}
+document.addEventListener('submit',event=>{if(event.target.id==='quiz-feedback-form'){event.preventDefault();sendFeedback(event.target);}});
+document.addEventListener('click',event=>{if(event.target.closest('[data-skip-feedback]')){const section=event.target.closest('.quiz-feedback');section.innerHTML='<p class="feedback-skipped">Tudo bem. Você pode deixar sua opinião ao concluir outro quiz.</p>';}});
+function drawSession(){
+ const s=session,l=s.lesson,c=$('#lesson-content');
+ if(s.stage==='reading'){
+ const complete=state.completed.includes(l.id),locked=!unlocked(LESSONS.indexOf(l));
+ c.innerHTML=`${topLesson(0,s.readingOnly?'LEITURA':'LEITURA · 1 MIN')}<div class="lesson-body"><span class="eyebrow">${esc(UNITS[l.unit].title)} · ${esc(l.theme)}</span><h2 id="lesson-title">${l.title}</h2><p class="reading">${l.reading}</p><span class="reference-tag">${icon('book')}${l.ref}</span><p class="reading-note">Resumo original para estudo. Leia também a passagem completa na sua Bíblia.</p>${s.readingOnly?`<div class="answer-note"><strong>Para refletir</strong>${l.reflection}</div>`:''}</div><div class="lesson-footer"><span class="muted">${s.readingOnly?(locked?'Os exercícios abrem seguindo a ordem da trilha.':'Um novo olhar começa com uma leitura.'):complete?'Uma nova leitura. Raízes mais profundas.':'4 exercícios · até 50 XP'}</span><button class="btn primary" ${s.readingOnly&&locked?'data-close-lesson':'data-begin'}>${s.readingOnly&&locked?'Concluir leitura':complete?'Revisar · +10 XP':'Vamos descobrir'} ${icon('arrow')}</button></div>`;
+ }else if(s.stage==='question'){
+ const item=s.queue[s.position],question=item.question,lesson=LESSONS.find(l=>l.id===item.id),progress=s.position/s.queue.length*100;
+ if(!s.bank)s.bank=shuffle(question.words?question.words.map((word,i)=>({word,i})):[]);
+ c.innerHTML=`${topLesson(progress,`${s.position+1} / ${s.queue.length}`)}<div class="lesson-body"><span class="eyebrow">${s.mode==='review'?'REVISÃO':lesson.theme} · ${question.type==='order'?'ORGANIZE':'ESCOLHA UMA RESPOSTA'}</span><h2 id="lesson-title">${question.prompt}</h2>${question.type==='choice'?`<div class="choices">${question.options.map((option,i)=>`<button class="choice ${s.selected===i?'selected':''} ${s.checked&&i===question.answer?'correct':''} ${s.checked&&!s.isCorrect&&s.selected===i?'wrong':''}" data-choice="${i}" aria-pressed="${s.selected===i}" ${s.checked?'disabled':''}><span class="choice-key">${i+1}</span>${option}</button>`).join('')}</div>`:`<div class="word-answer" aria-label="Sua sequência">${s.wordOrder.length?s.wordOrder.map((i,index)=>`<button class="word-chip" data-remove-word="${index}" ${s.checked?'disabled':''} aria-label="Remover ${question.words[i]}">${question.words[i]}</button>`).join(''):'<span class="word-placeholder">Toque nas etapas, na ordem em que aconteceram.</span>'}</div><div class="word-bank">${s.bank.map(({word,i})=>`<button class="word-chip" data-word="${i}" ${s.wordOrder.includes(i)||s.checked?'disabled':''}>${word}</button>`).join('')}</div>`}${s.checked?`<div class="answer-note ${s.isCorrect?'':'wrong'}" role="status"><strong>${s.isCorrect?'Uma descoberta a mais!':'Vamos olhar de novo.'}</strong>${question.explain}${!s.isCorrect&&question.type==='order'?`<br>Ordem: ${question.words.join(' → ')}.`:''}<br><small>${lesson.ref}</small></div>`:''}</div><div class="lesson-footer"><span class="muted">${s.checked?s.isCorrect?'Cada descoberta faz diferença.':'Você pode tentar novamente.':question.type==='order'?'Toque em uma etapa para removê-la.':'Leia com calma. Você está no seu ritmo.'}</span><button class="btn primary" data-answer ${!s.checked&&(question.type==='choice'?s.selected===null:s.wordOrder.length!==question.words.length)?'disabled':''}>${s.checked?s.isCorrect?'Continuar':'Tentar de novo':'Verificar'} ${icon(s.checked?'arrow':'check')}</button></div>`;
+ }else if(s.stage==='result'){
+ c.innerHTML=`${topLesson(100,'CONCLUÍDO')}<div class="lesson-body result"><img src="lamb.svg" class="result-illustration" alt="Ovelhinha celebrando sua descoberta"><h2 id="lesson-title">${s.mode==='review'?'Raízes mais fortes!':'Um passo que floresce!'}</h2><p>${s.mode==='review'?'Você deu um novo olhar às suas descobertas. Continue cultivando esse hábito.':l.reflection}</p><div class="result-stats"><div class="result-stat"><small>EXPERIÊNCIA</small><strong>+${s.earned} XP</strong></div><div class="result-stat"><small>DE PRIMEIRA</small><strong>${s.firstCorrect}/${s.queue.length}</strong></div></div><div class="celebration">${state.history[dateKey()]>=state.goal?'✧ Meta diária alcançada. Um cuidado com você.':'✧ Mais uma semente plantada na sua jornada.'}</div>${feedbackForm()}${warning()}</div><div class="lesson-footer"><span class="muted">${streak()} ${streak()===1?'dia':'dias'} de constância. Continue cultivando.</span><button class="btn primary" data-finish>Voltar à jornada ${icon('arrow')}</button></div>`;
+ }
+ const focus=c.querySelector(s.stage==='question'?'.choice:not(:disabled),.word-chip:not(:disabled),[data-answer]':'.btn');if(focus)focus.focus({preventScroll:true});
+}
+function checkAnswer(){
+ const s=session,item=s.queue[s.position],question=item.question;
+ if(s.checked){if(s.isCorrect){s.position++;s.checked=false;s.selected=null;s.wordOrder=[];s.bank=null;if(s.position>=s.queue.length){finishSession();return;}}else{s.checked=false;s.selected=null;s.wordOrder=[];}drawSession();return;}
+ if(question.type==='choice'&&s.selected===null||question.type==='order'&&s.wordOrder.length!==question.words.length)return;
+ s.isCorrect=question.type==='choice'?s.selected===question.answer:s.wordOrder.every((value,index)=>value===index);
+ if(!s.attempted.has(s.position)){s.attempted.add(s.position);state.answered++;if(s.isCorrect){s.firstCorrect++;state.correct++;}}
+ const match=m=>m.id===item.id&&m.index===item.index;
+ if(!s.isCorrect&&!state.mistakes.some(match))state.mistakes.push({id:item.id,index:item.index});
+ // A resposta errada permanece disponível para revisão futura após a lição.
+ if(s.isCorrect&&s.mode==='review')state.mistakes=state.mistakes.filter(m=>!match(m));
+ persist();s.checked=true;drawSession();
+}
+function finishSession(){
+ const s=session;if(!s.saved){s.earned=s.mode==='review'||s.repeat?10:10+s.firstCorrect*10;if(s.mode==='lesson'&&!state.completed.includes(s.lesson.id))state.completed.push(s.lesson.id);activity(s.earned);s.saved=true;}
+ s.stage='result';render();drawSession();
+}
+function closeLesson(){const incomplete=session?.stage==='question';$('#lesson-dialog').close();session=null;if(incomplete)toast('Você pode recomeçar esta lição quando quiser.');render();}
+function finishAndReturn(){$('#lesson-dialog').close();session=null;activeUnit=(nextLesson()||LESSONS[LESSONS.length-1]).unit;if(location.hash!=='#jornada')location.hash='jornada';else{currentPage='jornada';render();}$('#main').focus({preventScroll:true});}
+document.addEventListener('click',e=>{
+ const button=e.target.closest('button');if(!button)return;
+ if(button.hasAttribute('data-settings')||['profile-button','top-profile'].includes(button.id)){settings();return;}
+ if(button.dataset.unit!==undefined){activeUnit=Number(button.dataset.unit);renderJourney();return;}
+ if(button.dataset.lesson){openLesson(button.dataset.lesson);return;}
+ if(button.dataset.reading){openLesson(button.dataset.reading,true);return;}
+ if(button.hasAttribute('data-review')){startReview();return;}
+ if(button.hasAttribute('data-repeat')){openLesson(state.completed[state.completed.length-1]);return;}
+ if(button.hasAttribute('data-close-lesson')){closeLesson();return;}
+ if(button.hasAttribute('data-begin')){if(!session)return;session.stage='question';session.readingOnly=false;drawSession();return;}
+ if(button.dataset.choice!==undefined){session.selected=Number(button.dataset.choice);drawSession();return;}
+ if(button.dataset.word!==undefined){session.wordOrder.push(Number(button.dataset.word));drawSession();return;}
+ if(button.dataset.removeWord!==undefined){session.wordOrder.splice(Number(button.dataset.removeWord),1);drawSession();return;}
+ if(button.hasAttribute('data-answer')){checkAnswer();return;}
+ if(button.hasAttribute('data-finish'))finishAndReturn();
+});
+$('#settings-form').addEventListener('submit',e=>{e.preventDefault();state.name=$('#name').value.trim()||'Peregrino';state.goal=Number($('#goal').value);persist();$('#settings-dialog').close();render();toast(storageOK?'Preferências salvas. Vamos no seu ritmo.':'Preferências atualizadas para esta sessão.');});
+$('#settings-close').addEventListener('click',()=>$('#settings-dialog').close());
+$('#lesson-dialog').addEventListener('cancel',e=>{e.preventDefault();closeLesson();});
+$('#lesson-dialog').addEventListener('close',()=>{session=null;});
+window.addEventListener('hashchange',navigate);
+// Atualiza os indicadores quando o usuário volta ao aplicativo em outro dia.
+window.addEventListener('focus',()=>{if(!session)render();});
+navigate();

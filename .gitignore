@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+.env*
+feedback-*.csv
+/deployment.json
+/deployment-intent.json
+/mana-cloudflare.zip
