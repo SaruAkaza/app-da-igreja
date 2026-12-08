@@ -1,7 +1,7 @@
 services:
   mana:
     build: .
-    container_name: mana-jornada-biblica
+    container_name: mana-app
     restart: unless-stopped
     ports:
       - "8080:80"
