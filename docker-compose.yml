@@ -6,7 +6,12 @@ services:
     environment:
       POSTGRES_DB: mana
       POSTGRES_USER: mana
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mana_dev_change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no Portainer}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mana", "-d", "mana"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     volumes:
       - mana_pgdata:/var/lib/postgresql/data
 
@@ -15,13 +20,23 @@ services:
     container_name: mana-app
     restart: unless-stopped
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     environment:
       PORT: "80"
-      DATABASE_URL: postgresql://mana:${POSTGRES_PASSWORD:-mana_dev_change_me}@db:5432/mana
-      ADMIN_TOKEN: ${ADMIN_TOKEN:-mana-admin-token-change-me}
+      PGHOST: db
+      PGDATABASE: mana
+      PGUSER: mana
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no Portainer}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?Defina ADMIN_TOKEN no Portainer}
     ports:
       - "8080:80"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 40s
 
 volumes:
   mana_pgdata:

@@ -36,7 +36,11 @@ function loadApp(initialState = null) {
     Object,
     String,
     Number,
-    crypto: { randomUUID: () => '00000000-0000-4000-8000-000000000000' },
+    crypto: {
+      randomUUID: () => '00000000-0000-4000-8000-000000000000',
+      getRandomValues: (arr) => { for (let i = 0; i < arr.length; i++) arr[i] = (i * 37 + 11) % 256; return arr; },
+    },
+    Uint8Array,
     localStorage: {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
       setItem: (k, v) => store.set(k, String(v)),
@@ -147,4 +151,17 @@ test('getDevotionalStats and book achievements count completed books', () => {
   assert.equal(bookBadge[3], true);
   assert.equal(primeBadge[3], false);
   assert.equal(primeBadge[4], '2 / 66 livros');
+});
+
+test('progresso antigo com líder por nome é descartado e ganha segredo de sincronização', () => {
+  const app = loadApp({ completed: [], history: {}, leader: 'Pr. João', name: 'Ana' });
+  assert.equal(app.state.leaderCode, '');
+  assert.equal(app.state.leader, undefined);
+  assert.match(app.state.syncSecret, /^[0-9a-f]{64}$/);
+  const kept = loadApp({ completed: [], history: {}, leaderCode: 'ABCD2345', leaderName: 'Pr. João', syncSecret: 'a'.repeat(64) });
+  assert.equal(kept.state.leaderCode, 'ABCD2345');
+  assert.equal(kept.state.syncSecret, 'a'.repeat(64));
+  const invalid = loadApp({ completed: [], history: {}, leaderCode: 'ABCD1234', syncSecret: 'xyz' });
+  assert.equal(invalid.state.leaderCode, '');
+  assert.match(invalid.state.syncSecret, /^[0-9a-f]{64}$/);
 });

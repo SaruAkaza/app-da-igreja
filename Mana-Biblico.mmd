@@ -1,0 +1,77 @@
+---
+config:
+  theme: base
+  fontFamily: "Arial"
+  themeVariables:
+    fontFamily: "Arial"
+    fontSize: "16px"
+    lineColor: "#736780"
+    primaryTextColor: "#30283F"
+    clusterBkg: "#FAF9FC"
+    clusterBorder: "#D8D2E3"
+  flowchart:
+    htmlLabels: true
+    curve: monotoneY
+    nodeSpacing: 26
+    rankSpacing: 38
+    wrappingWidth: 310
+    subGraphTitleMargin:
+      top: 8
+      bottom: 12
+---
+flowchart TB
+    accTitle: Maná Bíblico v1.2.0 — experiência, infraestrutura e próximos passos
+    accDescr: A jornada e as reflexões ficam no navegador. A API Node.js usa PostgreSQL 16 para avaliações e acompanhamento. A versão foi testada localmente e requer validação no domínio.
+    %% https://github.com/SaruAkaza/app-da-igreja/tree/release/v1.2.0
+    %% https://mana.ifbsistemas.cloud/
+    %% https://ponteiner.ifbsistemas.cloud/
+    MANA(["<b>Maná Bíblico · v1.2.0</b><br/>Jornada pela Palavra<br/>11 de dezembro de 2026"])
+
+    subgraph ESTUDO["Experiência do aluno"]
+        direction TB
+        TRILHA["<b>Trilha de aprendizagem</b><br/>4 unidades · 12 lições · 48 exercícios"]
+        TEMAS["No princípio · Criação, Éden e Noé<br/>Passos de fé · Abraão, Moisés e Davi<br/>O caminho do amor · Jesus e parábolas<br/>Igreja viva · Pentecostes, Paulo e Filipos"]
+        LICAO["<b>Lição e prática</b><br/>Leitura, exercícios e reflexão<br/>Biblioteca, revisão, desafio e conquistas"]
+        DEV["<b>Devocional por capítulo</b><br/>66 livros · 1.189 capítulos<br/>Leitura na Bíblia de preferência do aluno<br/>15 XP pela primeira conclusão"]
+        LOCAL[("<b>Dados no navegador</b><br/>Histórico, reflexões, erros e preferências<br/>O aluno escolhe vincular um líder.")]
+        ENVIO["<b>Dados compartilhados</b><br/>Com convite, a API recebe nome, XP,<br/>sequência e totais de lições e devocionais.<br/>As reflexões ficam no dispositivo."]
+        TRILHA --- TEMAS --- LICAO --- DEV --> LOCAL --> ENVIO
+    end
+
+    subgraph OPERACAO["Arquitetura da versão"]
+        direction TB
+        GIT["<b>GitHub · SaruAkaza/app-da-igreja</b><br/>Base main · release/v1.2.0<br/>Arquivos JS e CSS versionados"]
+        STACK["<b>Portainer · stack mana-app</b><br/>ponteiner.ifbsistemas.cloud<br/>Docker Compose · 8080:80"]
+        SITE["<b>mana.ifbsistemas.cloud</b><br/>HTTPS e proxy para o serviço mana<br/>Node.js serve o site, o painel e a API"]
+        PG[("<b>PostgreSQL 16 dedicado</b><br/>Serviço db · contêiner mana-db<br/>Volume mana_pgdata")]
+        FB["<b>Avaliações voluntárias</b><br/>quiz_feedback · feedback_por_licao<br/>Filtros por lição e dificuldade, CSV"]
+        DISC["<b>Discipulado</b><br/>leaders · discipleship_progress<br/>Convites, suspensão e acompanhamento<br/>por aluno no painel administrativo"]
+        GIT --> STACK --> SITE --> PG
+        PG --> FB
+        PG --> DISC
+    end
+
+    subgraph PLANO["Fase 2 · validação e evolução"]
+        direction TB
+        TESTES["<b>1.2.0 · verificação local</b><br/>18 testes e integração com PostgreSQL 16<br/>Devocional e conquistas conferidos"]
+        PUBLICAR["<b>Conferir a publicação</b><br/>Validar segredos, volume e backup.<br/>Verificar a versão da API e o cache<br/>no domínio após atualizar a stack."]
+        VINCULO["<b>1.2.x · estabilização</b><br/>Testar restauração em base isolada.<br/>Melhorar o retorno sobre o envio<br/>do progresso ao líder."]
+        CONTA["<b>1.3 e 1.4 · contas e sincronização</b><br/>Login, recuperação e histórico entre<br/>dispositivos com migração do perfil local"]
+        LIDER["<b>1.5 · acesso individual</b><br/>Cada líder consulta seus alunos<br/>com permissões próprias."]
+        FUTURO["<b>1.6 a 2.0 · aprendizagem</b><br/>Conteúdo por capítulo, revisão espaçada,<br/>experiência móvel e estudo offline"]
+        TESTES --> PUBLICAR --> VINCULO --> CONTA --> LIDER --> FUTURO
+    end
+
+    MANA --- ESTUDO
+    MANA --- OPERACAO
+    MANA --- PLANO
+    classDef titulo fill:#53377A,stroke:#432863,color:#FFFFFF,stroke-width:2px
+    classDef estudo fill:#F1EBFA,stroke:#987BBF,color:#35254C
+    classDef atual fill:#EAF4F7,stroke:#6494A5,color:#173F50
+    classDef pendente fill:#FFF7DC,stroke:#B48A2D,color:#593E0B
+    classDef etapa fill:#E7F5EE,stroke:#55967C,color:#164B3C
+    class MANA titulo
+    class TRILHA,TEMAS,LICAO,DEV,LOCAL,ENVIO estudo
+    class GIT,STACK,SITE,PG,FB,DISC atual
+    class PUBLICAR pendente
+    class TESTES,VINCULO,CONTA,LIDER,FUTURO etapa

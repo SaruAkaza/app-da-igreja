@@ -7,3 +7,6 @@ feedback-*.csv
 /deployment.json
 /deployment-intent.json
 /mana-cloudflare.zip
+/.claude/launch.json
+/backups/
+*.dump

@@ -1,4 +1,4 @@
-const LESSON_IDS = new Set(['criacao','jardim','noe','abraao','moises','davi','jesus','samaritano','reencontro','pentecostes','paulo','filipos','revisao']);
+export const LESSON_IDS = new Set(['criacao','jardim','noe','abraao','moises','davi','jesus','samaritano','reencontro','pentecostes','paulo','filipos','revisao']);
 export const DIFFICULTIES = ['very_easy','easy','balanced','hard','very_hard'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const encoder = new TextEncoder();
@@ -67,7 +67,7 @@ export default {
  const b=await bodyJSON(request),error=validateFeedback(b);if(error)return fail(error);
  const prior=await env.DB.prepare('SELECT id FROM quiz_feedback WHERE session_id=?').bind(b.sessionId).first();if(prior)return json({saved:true},200);
  if(!await rateLimit(request,env,'feedback',60,86400))return json({error:'rate_limited'},429,{'Retry-After':'3600'});
- const result=await env.DB.prepare('INSERT INTO quiz_feedback(id,session_id,lesson_id,mode,difficulty,helpful,comment,score,total,duration_seconds,app_version,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(session_id) DO NOTHING').bind(crypto.randomUUID(),b.sessionId,b.lessonId,b.mode,b.difficulty,b.helpful,b.comment.trim(),b.score,b.total,b.durationSeconds,env.APP_VERSION||'1.1.0',new Date().toISOString()).run();
+ const result=await env.DB.prepare('INSERT INTO quiz_feedback(id,session_id,lesson_id,mode,difficulty,helpful,comment,score,total,duration_seconds,app_version,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(session_id) DO NOTHING').bind(crypto.randomUUID(),b.sessionId,b.lessonId,b.mode,b.difficulty,b.helpful,b.comment.trim(),b.score,b.total,b.durationSeconds,env.APP_VERSION||'unknown',new Date().toISOString()).run();
  ctx.waitUntil(env.DB.prepare('DELETE FROM request_limits WHERE expires_at < ?').bind(Math.floor(Date.now()/1000)).run().catch(()=>{}));
  return json({saved:true},result.meta.changes?201:200);
  }

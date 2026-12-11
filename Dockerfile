@@ -8,6 +8,7 @@ RUN npm ci --omit=dev
 COPY dist ./dist
 COPY server ./server
 
+USER node
 ENV PORT=80
 EXPOSE 80
 

@@ -1,4 +1,20 @@
-# Verificação da versão 1.1
+# Verificação da versão 1.2.0
+
+## Resultado local de 11/12/2026
+
+- `npm test` passou nos 18 casos. A suíte cobre a saúde com banco ausente ou indisponível e a correspondência entre versão da API e arquivos do site e do painel.
+- `npm run test:postgres` passou em PostgreSQL 16.16 temporário. O teste cria um esquema isolado, prepara a estrutura duas vezes e verifica as 12 avaliações, reenvios, resumo, criação de líder, renovação do convite e suspensão. Use `MANA_TEST_DATABASE_URL` com uma base de teste onde o usuário possa criar esquemas.
+- No navegador local, Conquistas exibiu 12 lições. Em Devocional, a digitação de “salmos” manteve o foco, a conclusão do Salmo 23 concedeu 15 XP e o capítulo permaneceu concluído depois de recarregar.
+
+## Conferência no domínio após a publicação
+
+1. Compare `/api/health` com a versão do pacote. Aguarde HTTP 200 com `ok` verdadeiro. Sem sessão, `/api/admin/summary` deve responder 401.
+2. Abra a página inicial e o painel em uma sessão nova e outra que já tenha visitado o site. Confira a versão nas URLs dos arquivos JS e CSS. Abra Devocional e Conquistas nas duas sessões.
+3. Verifique em celular e computador a busca por livro, a leitura, o retorno à jornada, o tema e a preservação do progresso anterior.
+4. Com acesso administrativo autorizado, confira o filtro das 12 lições, revisão e exportação CSV. Use uma base de teste para enviar avaliações fictícias e testar convites.
+5. Registre a versão publicada e o resultado do ensaio de restauração. Os testes locais não confirmam esses dois itens.
+
+## Histórico da versão 1.1
 
 Verificado em 25/10/2026 com Chromium, Wrangler 4.152.0 e um D1 local real:
 

@@ -5,17 +5,29 @@ const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const dateKey = (date=new Date()) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 const dayBefore = key => {const d=new Date(key+'T12:00:00');d.setDate(d.getDate()-1);return dateKey(d);};
 const KEY = 'mana-progress-v1';
-const freshState = () => ({studentId:crypto.randomUUID(),name:'Peregrino',leader:'',theme:'light',goal:1,xp:0,completed:[],history:{},mistakes:[],correct:0,answered:0,devotionals:{},translation:'NVI'});
+const INVITE_RE = /^[A-HJ-NP-Z2-9]{8}$/;
+const normalizeInvite = value => String(value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const formatInvite = code => code ? `${code.slice(0,4)}-${code.slice(4)}` : '';
+const newSecret = () => Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+const freshState = () => ({studentId:crypto.randomUUID(),syncSecret:newSecret(),name:'Peregrino',leaderCode:'',leaderName:'',theme:'light',goal:1,xp:0,completed:[],history:{},mistakes:[],correct:0,answered:0,devotionals:{},translation:'NVI'});
 let state=freshState(), storageOK=true;
-try {const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.completed)&&s.history&&typeof s.history==='object')state={...state,...s,studentId:typeof s.studentId==='string'&&s.studentId?s.studentId:state.studentId,leader:typeof s.leader==='string'?s.leader:'',theme:s.theme==='dark'?'dark':'light',completed:s.completed.filter(id=>LESSONS.some(l=>l.id===id)),goal:[1,2,3].includes(s.goal)?s.goal:1,mistakes:Array.isArray(s.mistakes)?s.mistakes.filter(m=>LESSONS.some(l=>l.id===m.id&&l.questions[m.index])):[],devotionals:(s.devotionals&&typeof s.devotionals==='object'&&!Array.isArray(s.devotionals))?s.devotionals:{},translation:typeof s.translation==='string'?s.translation:'NVI'};}catch(e){storageOK=false;}
+try {const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.completed)&&s.history&&typeof s.history==='object')state={...state,...s,studentId:typeof s.studentId==='string'&&s.studentId?s.studentId:state.studentId,syncSecret:typeof s.syncSecret==='string'&&/^[0-9a-f]{64}$/.test(s.syncSecret)?s.syncSecret:state.syncSecret,leaderCode:typeof s.leaderCode==='string'&&INVITE_RE.test(s.leaderCode)?s.leaderCode:'',leaderName:typeof s.leaderName==='string'?s.leaderName.slice(0,60):'',leader:undefined,theme:s.theme==='dark'?'dark':'light',completed:s.completed.filter(id=>LESSONS.some(l=>l.id===id)),goal:[1,2,3].includes(s.goal)?s.goal:1,mistakes:Array.isArray(s.mistakes)?s.mistakes.filter(m=>LESSONS.some(l=>l.id===m.id&&l.questions[m.index])):[],devotionals:(s.devotionals&&typeof s.devotionals==='object'&&!Array.isArray(s.devotionals))?s.devotionals:{},translation:typeof s.translation==='string'?s.translation:'NVI'};}catch(e){storageOK=false;}
 function applyTheme(){if(document.documentElement?.setAttribute)document.documentElement.setAttribute('data-theme',state.theme==='dark'?'dark':'light');}
 applyTheme();
-async function syncDiscipleship(){
- if(!state.leader)return;
+// Envia o resumo do progresso ao líder vinculado pelo código de convite.
+// O segredo prova que esta linha pertence a este navegador; sem ele, ninguém sobrescreve o progresso de outro aluno.
+async function syncDiscipleship(retried=false){
+ if(!state.leaderCode)return 'skipped';
  try{
-  await fetch('/api/discipleship/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({studentId:state.studentId,studentName:state.name,leaderName:state.leader,xp:state.xp,streak:streak(),completedLessons:state.completed.length,devotionalsDone:Object.keys(state.devotionals||{}).length})});
- }catch{}
+  const r=await fetch('/api/discipleship/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({studentId:state.studentId,studentSecret:state.syncSecret,studentName:state.name.slice(0,40),inviteCode:state.leaderCode,xp:state.xp,streak:streak(),completedLessons:state.completed.length,devotionalsDone:Object.keys(state.devotionals||{}).length})});
+  if(r.ok){const d=await r.json();if(d.leaderName&&d.leaderName!==state.leaderName){state.leaderName=d.leaderName;persist();}return 'linked';}
+  if(r.status===403&&!retried){state.studentId=crypto.randomUUID();state.syncSecret=newSecret();persist();return syncDiscipleship(true);}
+  if(r.status===429)return 'limited';
+  if(r.status===400){const d=await r.json().catch(()=>({}));if(d.error==='invalid_invite')return 'invalid';}
+  return 'error';
+ }catch{return 'error';}
 }
+const SYNC_MESSAGES={linked:()=>`Pronto! ${state.leaderName||'Seu líder'} agora acompanha sua jornada.`,invalid:()=>'Esse código não foi encontrado. Confira com seu líder.',limited:()=>'Muitas tentativas. Tente novamente mais tarde.',error:()=>'Não foi possível falar com o servidor agora. Tentaremos de novo na próxima lição.'};
 let activeUnit=0, currentPage='jornada', session=null, toastTimer, devotionalBookId=null, devotionalTestament='ALL', devotionalQuery='';
 const unlocked = i => i===0 || state.completed.includes(LESSONS[i-1].id);
 const nextLesson = () => LESSONS.find(l=>!state.completed.includes(l.id));
@@ -100,16 +112,35 @@ function renderDevotional(){
   if(!book){devotionalBookId=null;return renderDevotional();}
   const chapters=Array.from({length:book.chapters},(_,i)=>i+1);
   const doneCount=chapters.filter(c=>devs[`${book.id}:${c}`]).length;
-  $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><button class="text-link" data-dev-back>← Voltar aos 66 livros</button><h1 style="margin-top:10px">${esc(book.name)}</h1><p>${doneCount} de ${book.chapters} capítulos concluídos · Tradução ${esc(state.translation)}</p></div><div class="chapter-grid">${chapters.map(c=>{const done=Boolean(devs[`${book.id}:${c}`]);return `<button class="chapter-btn ${done?'done':''}" data-chapter="${book.id}:${c}">${c}</button>`;}).join('')}</div>${warning()}</div>`;
+  $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><button class="text-link" data-dev-back>← Voltar aos 66 livros</button><h1 style="margin-top:10px">${esc(book.name)}</h1><p>${doneCount} de ${book.chapters} ${book.chapters===1?"capítulo concluído":"capítulos concluídos"} · Tradução ${esc(state.translation)}</p></div><div class="chapter-grid">${chapters.map(c=>{const done=Boolean(devs[`${book.id}:${c}`]);return `<button class="chapter-btn ${done?'done':''}" data-chapter="${book.id}:${c}">${c}</button>`;}).join('')}</div>${warning()}</div>`;
   return;
  }
- const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
- const q=norm(devotionalQuery);
- const filtered=books.filter(b=>(devotionalTestament==='ALL'||b.testament===devotionalTestament)&&norm(b.name).includes(q));
+ function renderBooks() {
+  const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const query = normalize(devotionalQuery);
+  const matches = books.filter(book =>
+   (devotionalTestament === 'ALL' || book.testament === devotionalTestament) && normalize(book.name).includes(query)
+  );
+  $('.book-grid').innerHTML = matches.map(book => {
+   let done = 0;
+   for (let chapter = 1; chapter <= book.chapters; chapter++) {
+    if (devs[book.id + ":" + chapter]) done++;
+   }
+   const testament = book.testament === 'AT' ? 'Antigo Testamento' : 'Novo Testamento';
+   return `<button class="library-item" data-book="${book.id}">
+    <span class="library-icon">${icon("book")}</span>
+    <span><h3>${esc(book.name)}</h3><p>${testament} · ${done}/${book.chapters} caps.</p></span>
+    ${icon("chevron")}</button>`;
+  }).join('') || '<p class="muted small">Nenhum livro encontrado.</p>';
+ }
  const stats=getDevotionalStats();
- $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><span class="eyebrow muted">DEVOCIONAL POR CAPÍTULO</span><h1 style="margin-top:10px">Escolha um livro da Bíblia</h1><p>${stats.totalChaptersDone} capítulos lidos · ${stats.startedBooks} de ${stats.totalBooks} livros iniciados.</p></div><div class="devotional-controls"><select id="dev-translation" aria-label="Tradução bíblica">${translations.map(t=>`<option value="${esc(t.id)}" ${state.translation===t.id?'selected':''}>${esc(t.id)} — ${esc(t.name)}</option>`).join('')}</select><div class="trail-tabs" style="margin:0">${[['ALL','Todos (66)'],['AT','Antigo (39)'],['NT','Novo (27)']].map(([id,label])=>`<button class="trail-tab ${devotionalTestament===id?'active':''}" data-testament="${id}">${label}</button>`).join('')}</div></div><div class="search-wrap"><input id="dev-search" type="search" value="${esc(devotionalQuery)}" placeholder="Buscar livro (ex.: Salmos, João, Atos)…" aria-label="Buscar livro da Bíblia"></div><div class="book-grid">${filtered.map(b=>{let done=0;for(let c=1;c<=b.chapters;c++)if(devs[`${b.id}:${c}`])done++;return `<button class="library-item" data-book="${b.id}"><span class="library-icon">${icon('book')}</span><span><h3>${esc(b.name)}</h3><p>${b.testament==='AT'?'Antigo Testamento':'Novo Testamento'} · ${done}/${b.chapters} caps.</p></span>${icon('chevron')}</button>`;}).join('')||'<p class="muted small">Nenhum livro encontrado.</p>'}</div>${warning()}</div>`;
+ $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><span class="eyebrow muted">DEVOCIONAL POR CAPÍTULO</span><h1 style="margin-top:10px">Escolha um livro da Bíblia</h1><p>${stats.totalChaptersDone} ${stats.totalChaptersDone===1?"capítulo lido":"capítulos lidos"} · ${stats.startedBooks} de ${stats.totalBooks} livros iniciados.</p></div><div class="devotional-controls"><select id="dev-translation" aria-label="Tradução bíblica">${translations.map(t=>`<option value="${esc(t.id)}" ${state.translation===t.id?'selected':''}>${esc(t.id)} — ${esc(t.name)}</option>`).join('')}</select><div class="trail-tabs" style="margin:0">${[['ALL','Todos (66)'],['AT','Antigo (39)'],['NT','Novo (27)']].map(([id,label])=>`<button class="trail-tab ${devotionalTestament===id?'active':''}" data-testament="${id}">${label}</button>`).join('')}</div></div><div class="search-wrap"><input id="dev-search" type="search" value="${esc(devotionalQuery)}" placeholder="Buscar livro (ex.: Salmos, João, Atos)…" aria-label="Buscar livro da Bíblia"></div><div class="book-grid"></div>${warning()}</div>`;
  $('#dev-translation').addEventListener('change',e=>{state.translation=e.target.value;persist();toast(`Tradução alterada para ${state.translation}.`);});
- $('#dev-search').addEventListener('input',e=>{devotionalQuery=e.target.value;renderDevotional();});
+ renderBooks();
+ $('#dev-search').addEventListener('input', event => {
+  devotionalQuery = event.target.value;
+  renderBooks();
+ });
 }
 function openChapterDevotional(bookId,chapter){
  const books=typeof BIBLE_BOOKS!=='undefined'?BIBLE_BOOKS:[];
@@ -122,7 +153,7 @@ function openChapterDevotional(bookId,chapter){
 }
 function render(){updateChrome();({jornada:renderJourney,devocional:renderDevotional,biblioteca:renderLibrary,revisao:renderReview,conquistas:renderAchievements}[currentPage])();}
 function navigate(){const page=location.hash.slice(1);currentPage=['jornada','devocional','biblioteca','revisao','conquistas'].includes(page)?page:'jornada';$('#main').innerHTML='';render();}
-function settings(){$('#name').value=state.name;$('#goal').value=state.goal;if($('#leader'))$('#leader').value=state.leader||'';if($('#theme'))$('#theme').value=state.theme||'light';$('#settings-storage').textContent=storageOK?'':'O navegador está impedindo o salvamento permanente.';$('#settings-dialog').showModal();}
+function settings(){$('#name').value=state.name;$('#goal').value=state.goal;if($('#leader'))$('#leader').value=formatInvite(state.leaderCode);if($('#leader-status'))$('#leader-status').textContent=state.leaderCode?(state.leaderName?`Acompanhado por ${state.leaderName}.`:'Código salvo. A conexão será confirmada no próximo envio.'):'Peça o código de convite ao seu líder.';if($('#theme'))$('#theme').value=state.theme||'light';$('#settings-storage').textContent=storageOK?'':'O navegador está impedindo o salvamento permanente.';$('#settings-dialog').showModal();}
 function shuffle(arr){const out=[...arr];for(let i=out.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]];}return out;}
 function openLesson(id,readingOnly=false){
  const lesson=LESSONS.find(l=>l.id===id);if(!lesson)return;const index=LESSONS.indexOf(lesson);
@@ -218,7 +249,7 @@ document.addEventListener('click',e=>{
  if(button.hasAttribute('data-answer')){checkAnswer();return;}
  if(button.hasAttribute('data-finish'))finishAndReturn();
 });
-$('#settings-form').addEventListener('submit',e=>{e.preventDefault();state.name=$('#name').value.trim()||'Peregrino';state.goal=Number($('#goal').value);state.leader=($('#leader')?.value||'').trim();state.theme=$('#theme')?.value==='dark'?'dark':'light';applyTheme();persist();syncDiscipleship();$('#settings-dialog').close();render();toast(storageOK?'Preferências salvas. Vamos no seu ritmo.':'Preferências atualizadas para esta sessão.');});
+$('#settings-form').addEventListener('submit',e=>{e.preventDefault();state.name=$('#name').value.trim()||'Peregrino';state.goal=Number($('#goal').value);const code=normalizeInvite($('#leader')?.value);const badCode=Boolean(code)&&!INVITE_RE.test(code);const newCode=!badCode&&code!==state.leaderCode;const previous={leaderCode:state.leaderCode,leaderName:state.leaderName};if(!badCode){state.leaderCode=code;if(newCode)state.leaderName='';}state.theme=$('#theme')?.value==='dark'?'dark':'light';applyTheme();persist();$('#settings-dialog').close();render();if(badCode)toast('O código do líder tem 8 letras e números, como ABCD-2345.');else if(newCode&&code){toast('Conectando ao seu líder…');syncDiscipleship().then(r=>{if(r==='invalid'){Object.assign(state,previous);persist();}toast(SYNC_MESSAGES[r]());});}else{syncDiscipleship();toast(storageOK?'Preferências salvas. Vamos no seu ritmo.':'Preferências atualizadas para esta sessão.');}});
 $('#settings-close').addEventListener('click',()=>$('#settings-dialog').close());
 $('#lesson-dialog').addEventListener('cancel',e=>{e.preventDefault();closeLesson();});
 $('#lesson-dialog').addEventListener('close',()=>{session=null;});
