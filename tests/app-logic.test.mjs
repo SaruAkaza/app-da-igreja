@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 const contentSource = fs.readFileSync(path.resolve('dist/content.js'), 'utf8');
+const bibleBooksSource = fs.readFileSync(path.resolve('dist/bible-books.js'), 'utf8');
 const appSource = fs.readFileSync(path.resolve('dist/app.js'), 'utf8');
 
 function loadApp(initialState = null) {
@@ -51,7 +52,7 @@ function loadApp(initialState = null) {
     clearTimeout,
   };
   vm.runInNewContext(
-    `${contentSource}\n${appSource}\nthis.__app = { dateKey, dayBefore, streak, bestStreak, unlocked, nextLesson, getAchievements, state, LESSONS, UNITS };`,
+    `${contentSource}\n${bibleBooksSource}\n${appSource}\nthis.__app = { dateKey, dayBefore, streak, bestStreak, unlocked, nextLesson, getAchievements, getDevotionalStats, state, LESSONS, UNITS, BIBLE_BOOKS };`,
     sandbox
   );
   return sandbox.__app;
@@ -122,4 +123,28 @@ test('getAchievements tracks dynamic lesson and unit totals', () => {
   assert.equal(fullTrail[4], `3 / ${app.LESSONS.length} lições`);
   assert.ok(unitsBadge);
   assert.equal(unitsBadge[4], `1 / ${app.UNITS.length} unidades`);
+});
+
+test('getDevotionalStats and book achievements count completed books', () => {
+  const app = loadApp({
+    completed: [],
+    history: {},
+    mistakes: [],
+    devotionals: {
+      'ob:1': { note: 'Leitura de Obadias', translation: 'NVI', date: '2026-12-11' },
+      'sl:23': { note: 'O Senhor é o meu pastor', translation: 'NVI', date: '2026-12-11' },
+    },
+    goal: 1,
+  });
+  const stats = app.getDevotionalStats();
+  assert.equal(stats.completedBooks, 1);
+  assert.equal(stats.startedBooks, 2);
+  assert.equal(stats.totalChaptersDone, 2);
+
+  const badges = app.getAchievements();
+  const bookBadge = badges.find((b) => b[1] === 'Livro concluído');
+  const primeBadge = badges.find((b) => b[1] === 'Toda a Escritura (Prime)');
+  assert.equal(bookBadge[3], true);
+  assert.equal(primeBadge[3], false);
+  assert.equal(primeBadge[4], '2 / 66 livros');
 });

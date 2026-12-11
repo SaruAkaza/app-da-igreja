@@ -20,3 +20,12 @@
 .library-item:hover,.badge-card.earned:hover{transform:translateY(-2px);box-shadow:0 6px 16px #4635560d}
 .choice:not(:disabled):active{transform:scale(.995)}
 .page-intro h1 .wave{display:inline-flex;vertical-align:-3px;color:var(--orange)}
+.devotional-controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0 0;align-items:center}
+.devotional-controls select{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:white;color:var(--ink);font-size:12px}
+.book-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chapter-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:10px;margin-top:20px}
+.chapter-btn{border:1px solid var(--border);background:white;border-radius:10px;height:48px;font-family:var(--round);font-weight:800;color:var(--ink);transition:.15s}
+.chapter-btn:hover{border-color:#bda7d0;transform:translateY(-2px)}
+.chapter-btn.done{background:var(--green-soft);border-color:#a7bd98;color:var(--green)}
+.devotional-note{width:100%;resize:vertical;min-height:96px;padding:12px;border:1px solid #dfd1e9;background:white;border-radius:10px;font:13px var(--font);color:var(--ink);line-height:1.7}
+@media(max-width:600px){.devotional-controls,.book-grid{grid-template-columns:1fr}}

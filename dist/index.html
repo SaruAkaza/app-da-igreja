@@ -30,6 +30,7 @@
 <div class="brand-caption">CULTIVE O QUE IMPORTA</div>
 <nav class="main-nav" aria-label="Navegação principal">
 <a href="#jornada" data-nav="jornada"><svg class="ico"><use href="#i-path"/></svg><span>Sua jornada</span></a>
+<a href="#devocional" data-nav="devocional"><svg class="ico"><use href="#i-leaf"/></svg><span>Devocional</span></a>
 <a href="#biblioteca" data-nav="biblioteca"><svg class="ico"><use href="#i-book"/></svg><span>Biblioteca</span></a>
 <a href="#revisao" data-nav="revisao"><svg class="ico"><use href="#i-repeat"/></svg><span>Revisão</span><span class="nav-dot" id="review-dot" hidden></span></a>
 <a href="#conquistas" data-nav="conquistas"><svg class="ico"><use href="#i-cup"/></svg><span>Conquistas</span></a>
@@ -45,5 +46,5 @@
 <dialog id="lesson-dialog" class="lesson-dialog" aria-labelledby="lesson-title"><div id="lesson-content"></div></dialog>
 <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title"><form id="settings-form"><button type="button" class="icon-button settings-close" aria-label="Fechar configurações" id="settings-close"><svg class="ico"><use href="#i-close"/></svg></button><span class="eyebrow">NO SEU RITMO</span><h2 id="settings-title">Sua jornada, do seu jeito.</h2><label for="name">Como podemos chamar você?</label><input id="name" name="name" maxlength="24" placeholder="Peregrino" autocomplete="given-name"><label for="goal">Sua meta diária</label><select id="goal" name="goal"><option value="1">Leve · 1 lição por dia</option><option value="2">Constante · 2 lições por dia</option><option value="3">Dedicado · 3 lições por dia</option></select><p class="muted small">Seu progresso fica salvo neste navegador. Por enquanto, não há sincronização entre dispositivos.</p><button class="btn primary" type="submit">Salvar preferências <svg class="ico"><use href="#i-check"/></svg></button><p class="small storage-message" id="settings-storage"></p></form></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="content.js"></script><script src="app.js"></script>
+<script src="content.js"></script><script src="bible-books.js"></script><script src="app.js"></script>
 </body></html>

@@ -5,10 +5,10 @@ const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const dateKey = (date=new Date()) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 const dayBefore = key => {const d=new Date(key+'T12:00:00');d.setDate(d.getDate()-1);return dateKey(d);};
 const KEY = 'mana-progress-v1';
-const freshState = () => ({name:'Peregrino',goal:1,xp:0,completed:[],history:{},mistakes:[],correct:0,answered:0});
+const freshState = () => ({name:'Peregrino',goal:1,xp:0,completed:[],history:{},mistakes:[],correct:0,answered:0,devotionals:{},translation:'NVI'});
 let state=freshState(), storageOK=true;
-try {const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.completed)&&s.history&&typeof s.history==='object')state={...state,...s,completed:s.completed.filter(id=>LESSONS.some(l=>l.id===id)),goal:[1,2,3].includes(s.goal)?s.goal:1,mistakes:Array.isArray(s.mistakes)?s.mistakes.filter(m=>LESSONS.some(l=>l.id===m.id&&l.questions[m.index])):[]};}catch(e){storageOK=false;}
-let activeUnit=0, currentPage='jornada', session=null, toastTimer;
+try {const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.completed)&&s.history&&typeof s.history==='object')state={...state,...s,completed:s.completed.filter(id=>LESSONS.some(l=>l.id===id)),goal:[1,2,3].includes(s.goal)?s.goal:1,mistakes:Array.isArray(s.mistakes)?s.mistakes.filter(m=>LESSONS.some(l=>l.id===m.id&&l.questions[m.index])):[],devotionals:(s.devotionals&&typeof s.devotionals==='object'&&!Array.isArray(s.devotionals))?s.devotionals:{},translation:typeof s.translation==='string'?s.translation:'NVI'};}catch(e){storageOK=false;}
+let activeUnit=0, currentPage='jornada', session=null, toastTimer, devotionalBookId=null, devotionalTestament='ALL', devotionalQuery='';
 const unlocked = i => i===0 || state.completed.includes(LESSONS[i-1].id);
 const nextLesson = () => LESSONS.find(l=>!state.completed.includes(l.id));
 activeUnit=(nextLesson()||LESSONS[LESSONS.length-1]).unit;
@@ -50,9 +50,22 @@ function renderReview(){
  const n=state.mistakes.length;
  $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><span class="eyebrow muted">APRENDER TAMBÉM É REVISITAR</span><h1 style="margin-top:10px">O que fica cria raízes.</h1><p>Volte às suas descobertas e pratique no seu ritmo.</p></div><div class="review-grid"><div class="metric"><strong>${state.completed.length}</strong><span>lições concluídas</span></div><div class="metric"><strong>${n}</strong><span>${n===1?'questão para revisar':'questões para revisar'}</span></div></div>${n?`<div class="intro-card">${icon('repeat')}<div><h3>Uma nova chance de descobrir</h3><p>Revise até 5 questões em que teve dificuldade. Uma resposta de cada vez.</p></div></div><button class="btn primary wide" data-review>Começar revisão · +10 XP ${icon('arrow')}</button>`:state.completed.length?`<div class="empty-state">${icon('check')}<h2>Tudo em dia por aqui!</h2><p>Você já reviu as questões pendentes. Pode revisitar uma lição para fortalecer o que aprendeu.</p><button class="btn secondary" data-repeat>Revisar uma lição ${icon('repeat')}</button></div>`:`<div class="empty-state">${icon('leaf')}<h2>Primeiro, plante uma semente.</h2><p>Conclua sua primeira lição. Depois, você encontrará aqui as questões que merecem um novo olhar.</p><a href="#jornada" class="btn primary">Ir para minha jornada ${icon('arrow')}</a></div>`}<p class="muted small" style="margin-top:25px">Errar faz parte. A revisão guarda as perguntas em que você teve dificuldade, mesmo após corrigi-las na lição.</p></div>`;
 }
+function getDevotionalStats(){
+ const devs=state.devotionals||{};
+ const books=typeof BIBLE_BOOKS!=='undefined'?BIBLE_BOOKS:[];
+ let completedBooks=0, startedBooks=0;
+ for(const b of books){
+  let done=0;
+  for(let c=1;c<=b.chapters;c++){if(devs[`${b.id}:${c}`])done++;}
+  if(done>0)startedBooks++;
+  if(done>=b.chapters)completedBooks++;
+ }
+ return {completedBooks,startedBooks,totalChaptersDone:Object.keys(devs).length,totalBooks:books.length||66};
+}
 function getAchievements(){
  const totalLessons=LESSONS.length;
  const completedUnits=UNITS.filter((_,u)=>LESSONS.filter(l=>l.unit===u).every(l=>state.completed.includes(l.id))).length;
+ const dev=getDevotionalStats();
  return [
   ['leaf','A primeira semente','Conclua sua primeira lição.',state.completed.length>=1,`${Math.min(state.completed.length,1)} / 1 lição`],
   ['book','Raízes crescendo','Conclua 3 lições da jornada.',state.completed.length>=3,`${Math.min(state.completed.length,3)} / 3 lições`],
@@ -61,15 +74,46 @@ function getAchievements(){
   ['heart','Trilha completa','Conclua todas as lições da trilha.',state.completed.length>=totalLessons,`${state.completed.length} / ${totalLessons} lições`],
   ['cup','Colheita de descobertas','Acumule 300 pontos de experiência.',state.xp>=300,`${Math.min(state.xp,300)} / 300 XP`],
   ['spark','Mestre da Palavra','Acumule 600 pontos de experiência.',state.xp>=600,`${Math.min(state.xp,600)} / 600 XP`],
-  ['book','Unidades concluídas','Complete todas as unidades disponíveis.',completedUnits>=UNITS.length,`${completedUnits} / ${UNITS.length} unidades`]
+  ['book','Unidades concluídas','Complete todas as unidades disponíveis.',completedUnits>=UNITS.length,`${completedUnits} / ${UNITS.length} unidades`],
+  ['book','Livro concluído','Conclua todos os capítulos de um livro no Devocional.',dev.completedBooks>=1,`${Math.min(dev.completedBooks,1)} / 1 livro`],
+  ['cup','Toda a Escritura (Prime)','Faça devocionais em todos os 66 livros da Bíblia.',dev.startedBooks>=dev.totalBooks,`${dev.startedBooks} / ${dev.totalBooks} livros`]
  ];
 }
 function renderAchievements(){
  const badges=getAchievements();
  $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><span class="eyebrow muted">CELEBRE O CAMINHO</span><h1 style="margin-top:10px">Cada passo tem seu valor.</h1><p>Pequenos marcos de uma jornada que é só sua.</p></div><div class="achievement-grid">${badges.map(([ic,title,desc,earned,progress])=>`<section class="badge-card ${earned?'earned':''}"><div class="badge-medal">${icon(ic)}</div><h3>${title}</h3><p>${desc}</p><span class="badge-status">${earned?'✓ CONQUISTADO':progress}</span></section>`).join('')}</div>${warning()}</div>`;
 }
-function render(){updateChrome();({jornada:renderJourney,biblioteca:renderLibrary,revisao:renderReview,conquistas:renderAchievements}[currentPage])();}
-function navigate(){const page=location.hash.slice(1);currentPage=['jornada','biblioteca','revisao','conquistas'].includes(page)?page:'jornada';$('#main').innerHTML='';render();}
+function renderDevotional(){
+ const books=typeof BIBLE_BOOKS!=='undefined'?BIBLE_BOOKS:[];
+ const translations=typeof TRANSLATIONS!=='undefined'?TRANSLATIONS:[{id:'NVI',name:'Nova Versão Internacional'}];
+ const devs=state.devotionals||{};
+ if(devotionalBookId){
+  const book=books.find(b=>b.id===devotionalBookId);
+  if(!book){devotionalBookId=null;return renderDevotional();}
+  const chapters=Array.from({length:book.chapters},(_,i)=>i+1);
+  const doneCount=chapters.filter(c=>devs[`${book.id}:${c}`]).length;
+  $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><button class="text-link" data-dev-back>← Voltar aos 66 livros</button><h1 style="margin-top:10px">${esc(book.name)}</h1><p>${doneCount} de ${book.chapters} capítulos concluídos · Tradução ${esc(state.translation)}</p></div><div class="chapter-grid">${chapters.map(c=>{const done=Boolean(devs[`${book.id}:${c}`]);return `<button class="chapter-btn ${done?'done':''}" data-chapter="${book.id}:${c}">${c}</button>`;}).join('')}</div>${warning()}</div>`;
+  return;
+ }
+ const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const q=norm(devotionalQuery);
+ const filtered=books.filter(b=>(devotionalTestament==='ALL'||b.testament===devotionalTestament)&&norm(b.name).includes(q));
+ const stats=getDevotionalStats();
+ $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><span class="eyebrow muted">DEVOCIONAL POR CAPÍTULO</span><h1 style="margin-top:10px">Escolha um livro da Bíblia</h1><p>${stats.totalChaptersDone} capítulos lidos · ${stats.startedBooks} de ${stats.totalBooks} livros iniciados.</p></div><div class="devotional-controls"><select id="dev-translation" aria-label="Tradução bíblica">${translations.map(t=>`<option value="${esc(t.id)}" ${state.translation===t.id?'selected':''}>${esc(t.id)} — ${esc(t.name)}</option>`).join('')}</select><div class="trail-tabs" style="margin:0">${[['ALL','Todos (66)'],['AT','Antigo (39)'],['NT','Novo (27)']].map(([id,label])=>`<button class="trail-tab ${devotionalTestament===id?'active':''}" data-testament="${id}">${label}</button>`).join('')}</div></div><div class="search-wrap"><input id="dev-search" type="search" value="${esc(devotionalQuery)}" placeholder="Buscar livro (ex.: Salmos, João, Atos)…" aria-label="Buscar livro da Bíblia"></div><div class="book-grid">${filtered.map(b=>{let done=0;for(let c=1;c<=b.chapters;c++)if(devs[`${b.id}:${c}`])done++;return `<button class="library-item" data-book="${b.id}"><span class="library-icon">${icon('book')}</span><span><h3>${esc(b.name)}</h3><p>${b.testament==='AT'?'Antigo Testamento':'Novo Testamento'} · ${done}/${b.chapters} caps.</p></span>${icon('chevron')}</button>`;}).join('')||'<p class="muted small">Nenhum livro encontrado.</p>'}</div>${warning()}</div>`;
+ $('#dev-translation').addEventListener('change',e=>{state.translation=e.target.value;persist();toast(`Tradução alterada para ${state.translation}.`);});
+ $('#dev-search').addEventListener('input',e=>{devotionalQuery=e.target.value;renderDevotional();});
+}
+function openChapterDevotional(bookId,chapter){
+ const books=typeof BIBLE_BOOKS!=='undefined'?BIBLE_BOOKS:[];
+ const book=books.find(b=>b.id===bookId);if(!book)return;
+ const key=`${bookId}:${chapter}`;
+ const existing=state.devotionals[key]||{};
+ session={mode:'devotional',bookId,chapter};
+ $('#lesson-content').innerHTML=`${topLesson(existing.date?100:50,'DEVOCIONAL')}<div class="lesson-body"><span class="eyebrow">${esc(book.name.toUpperCase())} · CAPÍTULO ${chapter} · ${esc(state.translation)}</span><h2 id="lesson-title">${esc(book.name)} ${chapter}</h2><p class="reading">Leia ${esc(book.name)} ${chapter} na sua Bíblia (${esc(state.translation)}) com calma. Depois, registre abaixo o que Deus falou com você neste capítulo.</p><label class="comment-label" for="dev-note">Sua reflexão ou anotação</label><textarea id="dev-note" class="devotional-note" rows="4" maxlength="1000" placeholder="O que mais chamou sua atenção hoje? Qual aplicação prática você leva?">${esc(existing.note||'')}</textarea></div><div class="lesson-footer"><span class="muted">${existing.date?`Concluído em ${existing.date}`:'Cada capítulo cultiva raízes.'}</span><button class="btn primary" data-save-dev="${key}">${existing.date?'Atualizar anotação':'Concluir devocional · +15 XP'} ${icon('check')}</button></div>`;
+ $('#lesson-dialog').showModal();
+}
+function render(){updateChrome();({jornada:renderJourney,devocional:renderDevotional,biblioteca:renderLibrary,revisao:renderReview,conquistas:renderAchievements}[currentPage])();}
+function navigate(){const page=location.hash.slice(1);currentPage=['jornada','devocional','biblioteca','revisao','conquistas'].includes(page)?page:'jornada';$('#main').innerHTML='';render();}
 function settings(){$('#name').value=state.name;$('#goal').value=state.goal;$('#settings-storage').textContent=storageOK?'':'O navegador está impedindo o salvamento permanente.';$('#settings-dialog').showModal();}
 function shuffle(arr){const out=[...arr];for(let i=out.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]];}return out;}
 function openLesson(id,readingOnly=false){
@@ -142,6 +186,20 @@ document.addEventListener('click',e=>{
  if(button.dataset.reading){openLesson(button.dataset.reading,true);return;}
  if(button.hasAttribute('data-review')){startReview();return;}
  if(button.hasAttribute('data-daily')){startDailyChallenge();return;}
+ if(button.dataset.testament){devotionalTestament=button.dataset.testament;renderDevotional();return;}
+ if(button.dataset.book){devotionalBookId=button.dataset.book;renderDevotional();return;}
+ if(button.hasAttribute('data-dev-back')){devotionalBookId=null;renderDevotional();return;}
+ if(button.dataset.chapter){const [bId,ch]=button.dataset.chapter.split(':');openChapterDevotional(bId,Number(ch));return;}
+ if(button.dataset.saveDev){
+  const key=button.dataset.saveDev;
+  const note=($('#dev-note')?.value||'').trim();
+  const isNew=!state.devotionals[key];
+  state.devotionals[key]={note,translation:state.translation,date:dateKey()};
+  if(isNew)activity(15);else persist();
+  $('#lesson-dialog').close();session=null;render();
+  toast(isNew?'Devocional concluído! +15 XP':'Anotação atualizada!');
+  return;
+ }
  if(button.hasAttribute('data-repeat')){openLesson(state.completed[state.completed.length-1]);return;}
  if(button.hasAttribute('data-close-lesson')){closeLesson();return;}
  if(button.hasAttribute('data-begin')){if(!session)return;session.stage='question';session.readingOnly=false;drawSession();return;}
