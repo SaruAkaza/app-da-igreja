@@ -6,11 +6,19 @@ import { createHandler } from '../server/node-server.mjs';
 
 function createMockPool() {
   const feedback = [];
+  const discipleship = [];
   const limits = new Map();
   return {
     feedback,
     async query(sql, params = []) {
       if (sql === 'SELECT 1') return { rows: [{ '?column?': 1 }], rowCount: 1 };
+      if (sql.startsWith('INSERT INTO discipleship_progress')) {
+        discipleship.push({ student_id: params[0], student_name: params[1], leader_name: params[2], xp: params[3] });
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.startsWith('SELECT * FROM discipleship_progress')) {
+        return { rows: discipleship, rowCount: discipleship.length };
+      }
       if (sql.startsWith('SELECT id FROM quiz_feedback WHERE session_id=')) {
         const hit = feedback.find((f) => f.session_id === params[0]);
         return { rows: hit ? [{ id: hit.id }] : [], rowCount: hit ? 1 : 0 };
@@ -95,5 +103,27 @@ test('node-server health, feedback and admin auth flow', async () => {
     assert.equal(summary.status, 200);
     const data = await summary.json();
     assert.equal(data.totals.total, 1);
+
+    const sync = await fetch(`${base}/api/discipleship/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: base },
+      body: JSON.stringify({
+        studentId: crypto.randomUUID(),
+        studentName: 'Matheus',
+        leaderName: 'Pr. João',
+        xp: 120,
+        streak: 3,
+        completedLessons: 4,
+        devotionalsDone: 2,
+      }),
+    });
+    assert.equal(sync.status, 200);
+    assert.equal((await sync.json()).synced, true);
+
+    const discList = await fetch(`${base}/api/admin/discipleship`, {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(discList.status, 200);
+    assert.equal((await discList.json()).rows.length, 1);
   });
 });

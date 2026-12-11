@@ -29,3 +29,10 @@
 .chapter-btn.done{background:var(--green-soft);border-color:#a7bd98;color:var(--green)}
 .devotional-note{width:100%;resize:vertical;min-height:96px;padding:12px;border:1px solid #dfd1e9;background:white;border-radius:10px;font:13px var(--font);color:var(--ink);line-height:1.7}
 @media(max-width:600px){.devotional-controls,.book-grid{grid-template-columns:1fr}}
+[data-theme="dark"]{--paper:#1b1820;--white:#25212c;--ink:#f2eef6;--muted:#afa6b8;--purple:#a589d6;--purple-dark:#8f72c4;--lilac:#2e2838;--border:#342d3d;--green:#89aa81;--green-soft:#253124;--orange:#e5a76a}
+[data-theme="dark"] .side-card,[data-theme="dark"] .library-item,[data-theme="dark"] .metric,[data-theme="dark"] .badge-card,[data-theme="dark"] .choice,[data-theme="dark"] .word-chip,[data-theme="dark"] .result-stat,[data-theme="dark"] .btn:not(.primary):not(.secondary),[data-theme="dark"] .search-wrap input,[data-theme="dark"] .devotional-controls select,[data-theme="dark"] .chapter-btn:not(.done),[data-theme="dark"] .devotional-note,[data-theme="dark"] .settings-dialog input,[data-theme="dark"] .settings-dialog select{background:#25212c;color:var(--ink);border-color:var(--border)}
+[data-theme="dark"] .trail-tabs{background:#24202b}[data-theme="dark"] .trail-tab.active{background:#342d3d;color:#d6c6ef}
+[data-theme="dark"] .welcome-banner{background:#292234;border-color:#3a3147}[data-theme="dark"] .banner-copy h2{color:#e6dbf7}[data-theme="dark"] .banner-copy p{color:#beb1d1}[data-theme="dark"] .banner-pill{background:#342c42;color:#d8c8ef}
+[data-theme="dark"] .unit-header{background:#222a22;border-color:#323f32}[data-theme="dark"] .unit-header h3{color:#b7d1ad}
+[data-theme="dark"] .verse-card{background:#262420;border-color:#38352e}[data-theme="dark"] .verse-card blockquote{color:#d5ccb5}
+[data-theme="dark"] .sidebar{background:#1b1820f5}

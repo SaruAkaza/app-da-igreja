@@ -57,6 +57,16 @@ SELECT lesson_id, count(*)::int AS respostas,
   round(avg(100.0*score/total)::numeric, 1)::float AS acerto_medio_percentual,
   round(avg(duration_seconds)::numeric)::int AS duracao_media_segundos
 FROM quiz_feedback GROUP BY lesson_id;
+CREATE TABLE IF NOT EXISTS discipleship_progress (
+  student_id TEXT PRIMARY KEY,
+  student_name TEXT NOT NULL,
+  leader_name TEXT NOT NULL DEFAULT '',
+  xp INTEGER NOT NULL DEFAULT 0,
+  streak INTEGER NOT NULL DEFAULT 0,
+  completed_lessons INTEGER NOT NULL DEFAULT 0,
+  devotionals_done INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
 `;
 
 export async function ensureSchema(pool) {
@@ -177,6 +187,33 @@ export function createHandler({ pool, adminToken, appVersion = '1.1.0', distDir 
           return sendJson(res, { saved: true }, ins.rowCount ? 201 : 200);
         }
 
+        if (pathname === '/api/discipleship/sync' && req.method === 'POST') {
+          if (!validOrigin(req, url)) return sendFail(res, 'invalid_origin', 403);
+          const b = await readJsonBody(req);
+          if (!b || typeof b !== 'object' || !UUID.test(b.studentId) || typeof b.studentName !== 'string' || !b.studentName.trim()) {
+            return sendFail(res, 'invalid_discipleship');
+          }
+          const leader = typeof b.leaderName === 'string' ? b.leaderName.trim().slice(0, 60) : '';
+          const xp = Number.isInteger(b.xp) && b.xp >= 0 ? b.xp : 0;
+          const streak = Number.isInteger(b.streak) && b.streak >= 0 ? b.streak : 0;
+          const completedLessons = Number.isInteger(b.completedLessons) && b.completedLessons >= 0 ? b.completedLessons : 0;
+          const devotionalsDone = Number.isInteger(b.devotionalsDone) && b.devotionalsDone >= 0 ? b.devotionalsDone : 0;
+          await pool.query(
+            `INSERT INTO discipleship_progress(student_id,student_name,leader_name,xp,streak,completed_lessons,devotionals_done,updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+             ON CONFLICT(student_id) DO UPDATE SET
+               student_name=EXCLUDED.student_name,
+               leader_name=EXCLUDED.leader_name,
+               xp=EXCLUDED.xp,
+               streak=EXCLUDED.streak,
+               completed_lessons=EXCLUDED.completed_lessons,
+               devotionals_done=EXCLUDED.devotionals_done,
+               updated_at=EXCLUDED.updated_at`,
+            [b.studentId, b.studentName.trim().slice(0, 40), leader, xp, streak, completedLessons, devotionalsDone, new Date().toISOString()]
+          );
+          return sendJson(res, { synced: true }, 200);
+        }
+
         if (pathname === '/api/admin/session' && req.method === 'POST') {
           if (!validOrigin(req, url)) return sendFail(res, 'invalid_origin', 403);
           if (!(await rateLimit(pool, req, adminToken, 'login', 12, 3600))) return sendFail(res, 'rate_limited', 429);
@@ -254,6 +291,14 @@ export function createHandler({ pool, adminToken, appVersion = '1.1.0', distDir 
               ),
             ]);
             return sendJson(res, { lessons: lessonsRes.rows, totals: totalsRes.rows[0] });
+          }
+
+          if (pathname === '/api/admin/discipleship') {
+            const leader = url.searchParams.get('leader');
+            const result = leader
+              ? await pool.query('SELECT * FROM discipleship_progress WHERE leader_name=$1 ORDER BY updated_at DESC LIMIT 200', [leader])
+              : await pool.query('SELECT * FROM discipleship_progress ORDER BY updated_at DESC LIMIT 200');
+            return sendJson(res, { rows: result.rows });
           }
 
           return sendFail(res, 'not_found', 404);

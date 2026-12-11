@@ -5,9 +5,17 @@ const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const dateKey = (date=new Date()) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 const dayBefore = key => {const d=new Date(key+'T12:00:00');d.setDate(d.getDate()-1);return dateKey(d);};
 const KEY = 'mana-progress-v1';
-const freshState = () => ({name:'Peregrino',goal:1,xp:0,completed:[],history:{},mistakes:[],correct:0,answered:0,devotionals:{},translation:'NVI'});
+const freshState = () => ({studentId:crypto.randomUUID(),name:'Peregrino',leader:'',theme:'light',goal:1,xp:0,completed:[],history:{},mistakes:[],correct:0,answered:0,devotionals:{},translation:'NVI'});
 let state=freshState(), storageOK=true;
-try {const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.completed)&&s.history&&typeof s.history==='object')state={...state,...s,completed:s.completed.filter(id=>LESSONS.some(l=>l.id===id)),goal:[1,2,3].includes(s.goal)?s.goal:1,mistakes:Array.isArray(s.mistakes)?s.mistakes.filter(m=>LESSONS.some(l=>l.id===m.id&&l.questions[m.index])):[],devotionals:(s.devotionals&&typeof s.devotionals==='object'&&!Array.isArray(s.devotionals))?s.devotionals:{},translation:typeof s.translation==='string'?s.translation:'NVI'};}catch(e){storageOK=false;}
+try {const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.completed)&&s.history&&typeof s.history==='object')state={...state,...s,studentId:typeof s.studentId==='string'&&s.studentId?s.studentId:state.studentId,leader:typeof s.leader==='string'?s.leader:'',theme:s.theme==='dark'?'dark':'light',completed:s.completed.filter(id=>LESSONS.some(l=>l.id===id)),goal:[1,2,3].includes(s.goal)?s.goal:1,mistakes:Array.isArray(s.mistakes)?s.mistakes.filter(m=>LESSONS.some(l=>l.id===m.id&&l.questions[m.index])):[],devotionals:(s.devotionals&&typeof s.devotionals==='object'&&!Array.isArray(s.devotionals))?s.devotionals:{},translation:typeof s.translation==='string'?s.translation:'NVI'};}catch(e){storageOK=false;}
+function applyTheme(){if(document.documentElement?.setAttribute)document.documentElement.setAttribute('data-theme',state.theme==='dark'?'dark':'light');}
+applyTheme();
+async function syncDiscipleship(){
+ if(!state.leader)return;
+ try{
+  await fetch('/api/discipleship/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({studentId:state.studentId,studentName:state.name,leaderName:state.leader,xp:state.xp,streak:streak(),completedLessons:state.completed.length,devotionalsDone:Object.keys(state.devotionals||{}).length})});
+ }catch{}
+}
 let activeUnit=0, currentPage='jornada', session=null, toastTimer, devotionalBookId=null, devotionalTestament='ALL', devotionalQuery='';
 const unlocked = i => i===0 || state.completed.includes(LESSONS[i-1].id);
 const nextLesson = () => LESSONS.find(l=>!state.completed.includes(l.id));
@@ -114,7 +122,7 @@ function openChapterDevotional(bookId,chapter){
 }
 function render(){updateChrome();({jornada:renderJourney,devocional:renderDevotional,biblioteca:renderLibrary,revisao:renderReview,conquistas:renderAchievements}[currentPage])();}
 function navigate(){const page=location.hash.slice(1);currentPage=['jornada','devocional','biblioteca','revisao','conquistas'].includes(page)?page:'jornada';$('#main').innerHTML='';render();}
-function settings(){$('#name').value=state.name;$('#goal').value=state.goal;$('#settings-storage').textContent=storageOK?'':'O navegador está impedindo o salvamento permanente.';$('#settings-dialog').showModal();}
+function settings(){$('#name').value=state.name;$('#goal').value=state.goal;if($('#leader'))$('#leader').value=state.leader||'';if($('#theme'))$('#theme').value=state.theme||'light';$('#settings-storage').textContent=storageOK?'':'O navegador está impedindo o salvamento permanente.';$('#settings-dialog').showModal();}
 function shuffle(arr){const out=[...arr];for(let i=out.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]];}return out;}
 function openLesson(id,readingOnly=false){
  const lesson=LESSONS.find(l=>l.id===id);if(!lesson)return;const index=LESSONS.indexOf(lesson);
@@ -173,7 +181,7 @@ function checkAnswer(){
  persist();s.checked=true;drawSession();
 }
 function finishSession(){
- const s=session;if(!s.saved){s.earned=s.mode==='review'||s.repeat?10:10+s.firstCorrect*10;if(s.mode==='lesson'&&!state.completed.includes(s.lesson.id))state.completed.push(s.lesson.id);activity(s.earned);s.saved=true;}
+ const s=session;if(!s.saved){s.earned=s.mode==='review'||s.repeat?10:10+s.firstCorrect*10;if(s.mode==='lesson'&&!state.completed.includes(s.lesson.id))state.completed.push(s.lesson.id);activity(s.earned);syncDiscipleship();s.saved=true;}
  s.stage='result';render();drawSession();
 }
 function closeLesson(){const incomplete=session?.stage==='question';$('#lesson-dialog').close();session=null;if(incomplete)toast('Você pode recomeçar esta lição quando quiser.');render();}
@@ -196,6 +204,7 @@ document.addEventListener('click',e=>{
   const isNew=!state.devotionals[key];
   state.devotionals[key]={note,translation:state.translation,date:dateKey()};
   if(isNew)activity(15);else persist();
+  syncDiscipleship();
   $('#lesson-dialog').close();session=null;render();
   toast(isNew?'Devocional concluído! +15 XP':'Anotação atualizada!');
   return;
@@ -209,7 +218,7 @@ document.addEventListener('click',e=>{
  if(button.hasAttribute('data-answer')){checkAnswer();return;}
  if(button.hasAttribute('data-finish'))finishAndReturn();
 });
-$('#settings-form').addEventListener('submit',e=>{e.preventDefault();state.name=$('#name').value.trim()||'Peregrino';state.goal=Number($('#goal').value);persist();$('#settings-dialog').close();render();toast(storageOK?'Preferências salvas. Vamos no seu ritmo.':'Preferências atualizadas para esta sessão.');});
+$('#settings-form').addEventListener('submit',e=>{e.preventDefault();state.name=$('#name').value.trim()||'Peregrino';state.goal=Number($('#goal').value);state.leader=($('#leader')?.value||'').trim();state.theme=$('#theme')?.value==='dark'?'dark':'light';applyTheme();persist();syncDiscipleship();$('#settings-dialog').close();render();toast(storageOK?'Preferências salvas. Vamos no seu ritmo.':'Preferências atualizadas para esta sessão.');});
 $('#settings-close').addEventListener('click',()=>$('#settings-dialog').close());
 $('#lesson-dialog').addEventListener('cancel',e=>{e.preventDefault();closeLesson();});
 $('#lesson-dialog').addEventListener('close',()=>{session=null;});
