@@ -50,8 +50,22 @@ function renderReview(){
  const n=state.mistakes.length;
  $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><span class="eyebrow muted">APRENDER TAMBÉM É REVISITAR</span><h1 style="margin-top:10px">O que fica cria raízes.</h1><p>Volte às suas descobertas e pratique no seu ritmo.</p></div><div class="review-grid"><div class="metric"><strong>${state.completed.length}</strong><span>lições concluídas</span></div><div class="metric"><strong>${n}</strong><span>${n===1?'questão para revisar':'questões para revisar'}</span></div></div>${n?`<div class="intro-card">${icon('repeat')}<div><h3>Uma nova chance de descobrir</h3><p>Revise até 5 questões em que teve dificuldade. Uma resposta de cada vez.</p></div></div><button class="btn primary wide" data-review>Começar revisão · +10 XP ${icon('arrow')}</button>`:state.completed.length?`<div class="empty-state">${icon('check')}<h2>Tudo em dia por aqui!</h2><p>Você já reviu as questões pendentes. Pode revisitar uma lição para fortalecer o que aprendeu.</p><button class="btn secondary" data-repeat>Revisar uma lição ${icon('repeat')}</button></div>`:`<div class="empty-state">${icon('leaf')}<h2>Primeiro, plante uma semente.</h2><p>Conclua sua primeira lição. Depois, você encontrará aqui as questões que merecem um novo olhar.</p><a href="#jornada" class="btn primary">Ir para minha jornada ${icon('arrow')}</a></div>`}<p class="muted small" style="margin-top:25px">Errar faz parte. A revisão guarda as perguntas em que você teve dificuldade, mesmo após corrigi-las na lição.</p></div>`;
 }
+function getAchievements(){
+ const totalLessons=LESSONS.length;
+ const completedUnits=UNITS.filter((_,u)=>LESSONS.filter(l=>l.unit===u).every(l=>state.completed.includes(l.id))).length;
+ return [
+  ['leaf','A primeira semente','Conclua sua primeira lição.',state.completed.length>=1,`${Math.min(state.completed.length,1)} / 1 lição`],
+  ['book','Raízes crescendo','Conclua 3 lições da jornada.',state.completed.length>=3,`${Math.min(state.completed.length,3)} / 3 lições`],
+  ['spark','Luz no caminho','Acumule 100 pontos de experiência.',state.xp>=100,`${Math.min(state.xp,100)} / 100 XP`],
+  ['fire','Um hábito floresce','Estude por 7 dias consecutivos.',bestStreak()>=7,`${Math.min(bestStreak(),7)} / 7 dias`],
+  ['heart','Trilha completa','Conclua todas as lições da trilha.',state.completed.length>=totalLessons,`${state.completed.length} / ${totalLessons} lições`],
+  ['cup','Colheita de descobertas','Acumule 300 pontos de experiência.',state.xp>=300,`${Math.min(state.xp,300)} / 300 XP`],
+  ['spark','Mestre da Palavra','Acumule 600 pontos de experiência.',state.xp>=600,`${Math.min(state.xp,600)} / 600 XP`],
+  ['book','Unidades concluídas','Complete todas as unidades disponíveis.',completedUnits>=UNITS.length,`${completedUnits} / ${UNITS.length} unidades`]
+ ];
+}
 function renderAchievements(){
- const badges=[['leaf','A primeira semente','Conclua sua primeira lição.',state.completed.length>=1,`${Math.min(state.completed.length,1)} / 1 lição`],['book','Raízes crescendo','Conclua 3 lições da jornada.',state.completed.length>=3,`${Math.min(state.completed.length,3)} / 3 lições`],['spark','Luz no caminho','Acumule 100 pontos de experiência.',state.xp>=100,`${Math.min(state.xp,100)} / 100 XP`],['fire','Um hábito floresce','Estude por 7 dias consecutivos.',bestStreak()>=7,`${Math.min(bestStreak(),7)} / 7 dias`],['heart','Uma jornada de amor','Conclua todas as 9 lições.',state.completed.length>=9,`${state.completed.length} / 9 lições`],['cup','Colheita de descobertas','Acumule 300 pontos de experiência.',state.xp>=300,`${Math.min(state.xp,300)} / 300 XP`]];
+ const badges=getAchievements();
  $('#main').innerHTML=`<div class="fade-in"><div class="page-intro"><span class="eyebrow muted">CELEBRE O CAMINHO</span><h1 style="margin-top:10px">Cada passo tem seu valor.</h1><p>Pequenos marcos de uma jornada que é só sua.</p></div><div class="achievement-grid">${badges.map(([ic,title,desc,earned,progress])=>`<section class="badge-card ${earned?'earned':''}"><div class="badge-medal">${icon(ic)}</div><h3>${title}</h3><p>${desc}</p><span class="badge-status">${earned?'✓ CONQUISTADO':progress}</span></section>`).join('')}</div>${warning()}</div>`;
 }
 function render(){updateChrome();({jornada:renderJourney,biblioteca:renderLibrary,revisao:renderReview,conquistas:renderAchievements}[currentPage])();}

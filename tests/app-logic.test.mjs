@@ -51,7 +51,7 @@ function loadApp(initialState = null) {
     clearTimeout,
   };
   vm.runInNewContext(
-    `${contentSource}\n${appSource}\nthis.__app = { dateKey, dayBefore, streak, bestStreak, unlocked, nextLesson, state, LESSONS };`,
+    `${contentSource}\n${appSource}\nthis.__app = { dateKey, dayBefore, streak, bestStreak, unlocked, nextLesson, getAchievements, state, LESSONS, UNITS };`,
     sandbox
   );
   return sandbox.__app;
@@ -104,4 +104,22 @@ test('unlocked and nextLesson follow linear lesson progression', () => {
   assert.equal(app1.unlocked(1), true);
   assert.equal(app1.unlocked(2), false);
   assert.equal(app1.nextLesson().id, 'jardim');
+});
+
+test('getAchievements tracks dynamic lesson and unit totals', () => {
+  const app = loadApp({
+    completed: ['criacao', 'jardim', 'noe'],
+    history: {},
+    mistakes: [],
+    xp: 350,
+    goal: 1,
+  });
+  const badges = app.getAchievements();
+  const fullTrail = badges.find((b) => b[1] === 'Trilha completa');
+  const unitsBadge = badges.find((b) => b[1] === 'Unidades concluídas');
+  assert.ok(fullTrail);
+  assert.equal(fullTrail[3], false);
+  assert.equal(fullTrail[4], `3 / ${app.LESSONS.length} lições`);
+  assert.ok(unitsBadge);
+  assert.equal(unitsBadge[4], `1 / ${app.UNITS.length} unidades`);
 });
