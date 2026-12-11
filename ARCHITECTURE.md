@@ -7,7 +7,7 @@ O Node serve `dist/`, o painel e as rotas `/api/`. O proxy precisa encaminhar o 
 ## Publicar no Portainer
 
 1. Confira a versão em uso, a origem da stack, o nome efetivo do volume e a cópia de segurança. Valide os segredos conforme [DATABASE.md](DATABASE.md).
-2. Selecione a referência Git da entrega aprovada, por exemplo `refs/tags/v1.2.0`, e o arquivo `docker-compose.yml`. Em Docker Compose local, valide com `docker compose config --quiet`. Reconstrua a imagem do aplicativo mantendo o volume do PostgreSQL.
+2. Para a versão 1.2.0, selecione `refs/tags/portainer/v1.2.0` e o arquivo `docker-compose.yml`. Essa referência acrescenta [`pull_policy: build`](https://docs.docker.com/reference/compose-file/services/#pull_policy) ao serviço `mana` para reconstruir a imagem mesmo quando já existe uma imagem local. Em Docker Compose local, valide com `docker compose config --quiet`. Preserve o volume do PostgreSQL.
 3. Confira os serviços `mana-db` e `mana-app`. Acesse [a saúde da API](https://mana.ifbsistemas.cloud/api/health) e compare o campo `version` com a entrega.
 4. Siga [QA.md](QA.md). O HTML deve ser revalidado e a CDN deve distinguir consultas com `?v=`. Se a página antiga persistir, invalide as páginas afetadas e confira novamente as URLs carregadas.
 5. Registre a versão efetiva e o resultado no handoff. Uma tag no GitHub identifica o código. A verificação no domínio confirma a publicação.

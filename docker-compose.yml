@@ -17,6 +17,7 @@ services:
 
   mana:
     build: .
+    pull_policy: build
     container_name: mana-app
     restart: unless-stopped
     depends_on:

@@ -2,11 +2,11 @@
 
 Base da entrega em `main` no commit `eda8210`. A branch de preparação é `release/v1.2.0`. Consulte o histórico no [CHANGELOG.md](CHANGELOG.md) e as evidências em [QA.md](QA.md).
 
-Validação local concluída com 18 testes, integração em PostgreSQL 16.16 e verificação no navegador. A publicação no Portainer e o ensaio de restauração estão pendentes. O cache misturava a página nova e scripts antigos. A correção usa URLs com a versão. O vínculo antigo por nome requer convite. O resumo do discipulado não recupera um perfil em outro dispositivo.
+Validação local concluída com 18 testes, integração em PostgreSQL 16.16 e verificação no navegador. Antes da publicação, o domínio respondeu com a versão 1.1.0 e o ensaio de restauração passou em uma base separada. Confira o estado atual no Portainer antes de publicar. O vínculo antigo por nome requer convite. O resumo do discipulado não recupera um perfil em outro dispositivo.
 
-## Prompt para o Antigravity · Portainer
+## Implantação pelo Codex no Portainer
 
-> Prepare e publique o Maná Bíblico v1.2.0 na stack `mana-app` do [Portainer](https://ponteiner.ifbsistemas.cloud/). Use o repositório `SaruAkaza/app-da-igreja`, referência `refs/tags/v1.2.0` e arquivo `docker-compose.yml`. A branch padrão `master` é de outro aplicativo. Leia ARCHITECTURE.md, DATABASE.md e QA.md nessa tag.
+> Prepare e publique o Maná Bíblico v1.2.0 na stack `mana-app` do [Portainer](https://ponteiner.ifbsistemas.cloud/). Use o repositório `SaruAkaza/app-da-igreja`, referência `refs/tags/portainer/v1.2.0` e arquivo `docker-compose.yml`. A branch padrão `master` é de outro aplicativo. Leia ARCHITECTURE.md, DATABASE.md e QA.md nessa tag.
 >
 > Antes de alterar a stack, registre a referência e a imagem atuais para retorno. Confirme que o banco é o PostgreSQL 16 dedicado do Maná e identifique o volume real montado em `/var/lib/postgresql/data`. Confira o backup externo e teste a restauração em base isolada. Valide `POSTGRES_PASSWORD` com a senha efetiva do banco e confira `ADMIN_TOKEN` no ambiente, mantendo os valores fora do chat e dos logs. Se o banco, o volume, o backup ou as credenciais não puderem ser confirmados, pare antes de publicar e informe a pendência.
 >

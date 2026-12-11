@@ -6,6 +6,12 @@
 - `npm run test:postgres` passou em PostgreSQL 16.16 temporário. O teste cria um esquema isolado, prepara a estrutura duas vezes e verifica as 12 avaliações, reenvios, resumo, criação de líder, renovação do convite e suspensão. Use `MANA_TEST_DATABASE_URL` com uma base de teste onde o usuário possa criar esquemas.
 - No navegador local, Conquistas exibiu 12 lições. Em Devocional, a digitação de “salmos” manteve o foco, a conclusão do Salmo 23 concedeu 15 XP e o capítulo permaneceu concluído depois de recarregar.
 
+## Preparação do Portainer em 11/12/2026
+
+- A stack estava na referência `refs/heads/main` no commit `eda8210`. O domínio respondeu com 200 e versão 1.1.0 em `/api/health` e 401 em `/api/admin/summary` sem sessão. A imagem foi preservada no servidor como `mana-app-mana:rollback-1.1.0-eda8210`.
+- O PostgreSQL 16.16 dedicado usava o volume `mana-app_mana_pgdata`. O backup foi restaurado em uma base separada. As três tabelas e a visão de relatórios estavam vazias na origem e na restauração. A comparação do SQL mostrou somente uma diferença de parênteses em uma restrição de pontuação. A cópia no próprio volume não protege contra perda do servidor.
+- No computador de desenvolvimento, o esquema recriado pelo código do commit `eda8210` passou pela atualização duas vezes. A estrutura resultante incluiu a tabela `leaders` e as colunas `invite_hash`, `secret_hash` e `leader_id`. O teste de integração passou novamente.
+
 ## Conferência no domínio após a publicação
 
 1. Compare `/api/health` com a versão do pacote. Aguarde HTTP 200 com `ok` verdadeiro. Sem sessão, `/api/admin/summary` deve responder 401.
