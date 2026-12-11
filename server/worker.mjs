@@ -1,4 +1,4 @@
-const LESSON_IDS = new Set(['criacao','jardim','noe','abraao','moises','davi','jesus','samaritano','reencontro','revisao']);
+const LESSON_IDS = new Set(['criacao','jardim','noe','abraao','moises','davi','jesus','samaritano','reencontro','pentecostes','paulo','filipos','revisao']);
 export const DIFFICULTIES = ['very_easy','easy','balanced','hard','very_hard'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const encoder = new TextEncoder();

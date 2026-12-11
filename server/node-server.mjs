@@ -1,0 +1,333 @@
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { Pool } from 'pg';
+import { validateFeedback, DIFFICULTIES } from './worker.mjs';
+
+const LESSON_IDS = new Set([
+  'criacao', 'jardim', 'noe', 'abraao', 'moises', 'davi',
+  'jesus', 'samaritano', 'reencontro', 'pentecostes', 'paulo', 'filipos', 'revisao'
+]);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS quiz_feedback (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL UNIQUE,
+  lesson_id TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK(mode IN ('lesson','repeat','review')),
+  difficulty TEXT NOT NULL CHECK(difficulty IN ('very_easy','easy','balanced','hard','very_hard')),
+  helpful TEXT CHECK(helpful IN ('yes','partly','no')),
+  comment TEXT NOT NULL DEFAULT '' CHECK(length(comment) <= 1000),
+  score INTEGER NOT NULL CHECK(score >= 0),
+  total INTEGER NOT NULL CHECK(total BETWEEN 1 AND 5 AND score <= total),
+  duration_seconds INTEGER NOT NULL CHECK(duration_seconds BETWEEN 0 AND 7200),
+  app_version TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feedback_lesson_date ON quiz_feedback(lesson_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS feedback_date ON quiz_feedback(created_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS request_limits (
+  key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL DEFAULT 1,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS limits_expiry ON request_limits(expires_at);
+CREATE OR REPLACE VIEW feedback_por_licao AS
+SELECT lesson_id, count(*)::int AS respostas,
+  count(*) FILTER (WHERE difficulty='very_easy')::int AS muito_facil,
+  count(*) FILTER (WHERE difficulty='easy')::int AS facil,
+  count(*) FILTER (WHERE difficulty='balanced')::int AS na_medida,
+  count(*) FILTER (WHERE difficulty='hard')::int AS dificil,
+  count(*) FILTER (WHERE difficulty='very_hard')::int AS muito_dificil,
+  count(*) FILTER (WHERE helpful='yes')::int AS util,
+  count(*) FILTER (WHERE helpful='partly')::int AS parcialmente_util,
+  count(*) FILTER (WHERE helpful='no')::int AS nao_util,
+  round(avg(100.0*score/total)::numeric, 1)::float AS acerto_medio_percentual,
+  round(avg(duration_seconds)::numeric)::int AS duracao_media_segundos
+FROM quiz_feedback GROUP BY lesson_id;
+`;
+
+export async function ensureSchema(pool) {
+  await pool.query(SCHEMA_SQL);
+}
+
+function sendJson(res, value, status = 200, extraHeaders = {}) {
+  const body = JSON.stringify(value);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'same-origin',
+    ...extraHeaders,
+  });
+  res.end(body);
+}
+
+const sendFail = (res, code, status = 400) => sendJson(res, { error: code }, status);
+
+function hmacHex(value, secret) {
+  return crypto.createHmac('sha256', secret).update(value).digest('hex');
+}
+
+function timingSafeEqualStr(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const ba = Buffer.from(a);
+  const bb = Buffer.from(b);
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+async function readJsonBody(req) {
+  const ct = req.headers['content-type'] || '';
+  if (!/^application\/json(?:;|$)/i.test(ct)) throw new Error('invalid_content_type');
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of req) {
+    bytes += chunk.length;
+    if (bytes > 6000) throw new Error('body_too_large');
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new Error('invalid_json');
+  }
+}
+
+function validOrigin(req, url) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  return origin === url.origin;
+}
+
+function isAdmin(req, secret) {
+  const raw = req.headers.cookie || '';
+  const cookie = raw.split(';').map((s) => s.trim()).find((s) => s.startsWith('mana_admin='))?.slice(11);
+  if (!cookie) return false;
+  const [expires, sig] = cookie.split('.');
+  if (!/^\d+$/.test(expires) || Number(expires) < Date.now() || Number(expires) > Date.now() + 9 * 3600000) {
+    return false;
+  }
+  return timingSafeEqualStr(sig, hmacHex(`admin:${expires}`, secret));
+}
+
+async function rateLimit(pool, req, secret, kind, limit, seconds) {
+  const now = Math.floor(Date.now() / 1000);
+  const window = Math.floor(now / seconds);
+  const ip = req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'local';
+  const digest = hmacHex(`${kind}:${window}:${ip}`, secret);
+  const { rows } = await pool.query(
+    'INSERT INTO request_limits(key,count,expires_at) VALUES ($1,1,$2) ON CONFLICT(key) DO UPDATE SET count=request_limits.count+1 RETURNING count',
+    [digest, (window + 1) * seconds]
+  );
+  return rows[0].count <= limit;
+}
+
+export function createHandler({ pool, adminToken, appVersion = '1.1.0', distDir = path.resolve('dist') }) {
+  return async (req, res) => {
+    const proto = req.headers['x-forwarded-proto'] || 'http';
+    const host = req.headers.host || 'localhost';
+    const url = new URL(req.url, `${proto}://${host}`);
+    const pathname = url.pathname;
+
+    try {
+      if (pathname === '/api/health') {
+        if (pool) await pool.query('SELECT 1');
+        return sendJson(res, { ok: true, version: appVersion });
+      }
+
+      if (pathname.startsWith('/api/')) {
+        if (!pool || !adminToken) return sendFail(res, 'service_unavailable', 503);
+
+        if (pathname === '/api/feedback' && req.method === 'POST') {
+          if (!validOrigin(req, url)) return sendFail(res, 'invalid_origin', 403);
+          const b = await readJsonBody(req);
+          const err = validateFeedback(b);
+          if (err) return sendFail(res, err);
+
+          const prior = await pool.query('SELECT id FROM quiz_feedback WHERE session_id=$1', [b.sessionId]);
+          if (prior.rows.length) return sendJson(res, { saved: true }, 200);
+
+          if (!(await rateLimit(pool, req, adminToken, 'feedback', 60, 86400))) {
+            return sendJson(res, { error: 'rate_limited' }, 429, { 'Retry-After': '3600' });
+          }
+
+          const ins = await pool.query(
+            `INSERT INTO quiz_feedback(id,session_id,lesson_id,mode,difficulty,helpful,comment,score,total,duration_seconds,app_version,created_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(session_id) DO NOTHING`,
+            [
+              crypto.randomUUID(), b.sessionId, b.lessonId, b.mode, b.difficulty,
+              b.helpful, b.comment.trim(), b.score, b.total, b.durationSeconds,
+              appVersion, new Date().toISOString()
+            ]
+          );
+          pool.query('DELETE FROM request_limits WHERE expires_at < $1', [Math.floor(Date.now() / 1000)]).catch(() => {});
+          return sendJson(res, { saved: true }, ins.rowCount ? 201 : 200);
+        }
+
+        if (pathname === '/api/admin/session' && req.method === 'POST') {
+          if (!validOrigin(req, url)) return sendFail(res, 'invalid_origin', 403);
+          if (!(await rateLimit(pool, req, adminToken, 'login', 12, 3600))) return sendFail(res, 'rate_limited', 429);
+          const b = await readJsonBody(req);
+          if (!b || typeof b.token !== 'string' || b.token.length > 200 || !timingSafeEqualStr(b.token, adminToken)) {
+            return sendFail(res, 'invalid_credentials', 401);
+          }
+          const expires = String(Date.now() + 8 * 3600000);
+          const sig = hmacHex(`admin:${expires}`, adminToken);
+          const secure = proto === 'https' ? '; Secure' : '';
+          return sendJson(res, { authenticated: true }, 200, {
+            'Set-Cookie': `mana_admin=${expires}.${sig}; HttpOnly${secure}; SameSite=Strict; Path=/api/admin; Max-Age=28800`,
+          });
+        }
+
+        if (pathname.startsWith('/api/admin/')) {
+          if (!isAdmin(req, adminToken)) return sendFail(res, 'unauthorized', 401);
+          if (pathname === '/api/admin/session' && req.method === 'DELETE') {
+            if (!validOrigin(req, url)) return sendFail(res, 'invalid_origin', 403);
+            return sendJson(res, { signedOut: true }, 200, {
+              'Set-Cookie': 'mana_admin=; HttpOnly; SameSite=Strict; Path=/api/admin; Max-Age=0',
+            });
+          }
+          if (req.method !== 'GET') return sendFail(res, 'method_not_allowed', 405);
+
+          if (pathname === '/api/admin/feedback') {
+            const clauses = [];
+            const values = [];
+            const lesson = url.searchParams.get('lesson');
+            const difficulty = url.searchParams.get('difficulty');
+            const cursor = url.searchParams.get('cursor');
+            if (lesson) {
+              if (!LESSON_IDS.has(lesson)) throw new Error('invalid_filter');
+              values.push(lesson);
+              clauses.push(`lesson_id=$${values.length}`);
+            }
+            if (difficulty) {
+              if (!DIFFICULTIES.includes(difficulty)) throw new Error('invalid_filter');
+              values.push(difficulty);
+              clauses.push(`difficulty=$${values.length}`);
+            }
+            if (cursor) {
+              let parsed;
+              try { parsed = JSON.parse(Buffer.from(cursor, 'base64').toString('utf8')); } catch { throw new Error('invalid_cursor'); }
+              if (!Array.isArray(parsed) || parsed.length !== 2 || typeof parsed[0] !== 'string' || !Number.isFinite(Date.parse(parsed[0])) || !UUID.test(parsed[1])) {
+                throw new Error('invalid_cursor');
+              }
+              values.push(parsed[0], parsed[1]);
+              const pDate = `$${values.length - 1}`;
+              const pId = `$${values.length}`;
+              clauses.push(`(created_at < ${pDate} OR (created_at = ${pDate} AND id < ${pId}))`);
+            }
+            const where = clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '';
+            const result = await pool.query(
+              `SELECT id,lesson_id,mode,difficulty,helpful,comment,score,total,duration_seconds,app_version,created_at
+               FROM quiz_feedback${where} ORDER BY created_at DESC,id DESC LIMIT 101`,
+              values
+            );
+            const hasMore = result.rows.length > 100;
+            const rows = result.rows.slice(0, 100);
+            const last = rows.at(-1);
+            return sendJson(res, {
+              rows,
+              cursor: hasMore ? Buffer.from(JSON.stringify([last.created_at, last.id])).toString('base64') : null,
+            });
+          }
+
+          if (pathname === '/api/admin/summary') {
+            const since = new Date(Date.now() - 7 * 86400000).toISOString();
+            const [lessonsRes, totalsRes] = await Promise.all([
+              pool.query('SELECT * FROM feedback_por_licao ORDER BY respostas DESC'),
+              pool.query(
+                "SELECT count(*)::int AS total, count(*) FILTER (WHERE created_at >= $1)::int AS last_week, count(*) FILTER (WHERE comment <> '')::int AS comments FROM quiz_feedback",
+                [since]
+              ),
+            ]);
+            return sendJson(res, { lessons: lessonsRes.rows, totals: totalsRes.rows[0] });
+          }
+
+          return sendFail(res, 'not_found', 404);
+        }
+
+        return sendFail(res, 'not_found', 404);
+      }
+
+      if (pathname === '/admin') {
+        res.writeHead(302, { Location: '/admin/' });
+        return res.end();
+      }
+
+      const safeRel = path.normalize(pathname === '/' ? 'index.html' : pathname.endsWith('/') ? `${pathname}index.html` : pathname).replace(/^(\.\.[/\\])+/, '');
+      let filePath = path.join(distDir, safeRel);
+      let stat;
+      try {
+        stat = await fs.stat(filePath);
+        if (stat.isDirectory()) {
+          filePath = path.join(filePath, 'index.html');
+          stat = await fs.stat(filePath);
+        }
+      } catch {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('Not Found');
+      }
+
+      const ext = path.extname(filePath);
+      const headers = {
+        'Content-Type': MIME[ext] || 'application/octet-stream',
+        'X-Content-Type-Options': 'nosniff',
+      };
+      if (pathname.startsWith('/admin/')) {
+        headers['Cache-Control'] = 'no-store';
+        headers['Referrer-Policy'] = 'no-referrer';
+        headers['X-Frame-Options'] = 'DENY';
+        headers['X-Robots-Tag'] = 'noindex, nofollow';
+      }
+      const data = await fs.readFile(filePath);
+      res.writeHead(200, headers);
+      return res.end(data);
+    } catch (error) {
+      const validation = ['invalid_content_type', 'invalid_body', 'body_too_large', 'invalid_json', 'invalid_filter', 'invalid_cursor'];
+      if (validation.includes(error.message)) {
+        return sendFail(res, error.message, error.message === 'body_too_large' ? 413 : 400);
+      }
+      console.error(error);
+      return sendFail(res, 'internal_error', 500);
+    }
+  };
+}
+
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('node-server.mjs')) {
+  const port = Number(process.env.PORT || 80);
+  const databaseUrl = process.env.DATABASE_URL;
+  const adminToken = process.env.ADMIN_TOKEN || '';
+  const pool = databaseUrl ? new Pool({ connectionString: databaseUrl }) : null;
+
+  const start = async () => {
+    if (pool) {
+      for (let i = 0; i < 15; i++) {
+        try {
+          await ensureSchema(pool);
+          break;
+        } catch (err) {
+          console.log('Waiting for PostgreSQL...', err.message);
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+      }
+    }
+    const server = http.createServer(createHandler({ pool, adminToken }));
+    server.listen(port, '0.0.0.0', () => {
+      console.log(`Maná server listening on port ${port}`);
+    });
+  };
+  start();
+}

@@ -1,7 +1,27 @@
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: mana-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mana
+      POSTGRES_USER: mana
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mana_dev_change_me}
+    volumes:
+      - mana_pgdata:/var/lib/postgresql/data
+
   mana:
     build: .
     container_name: mana-app
     restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      PORT: "80"
+      DATABASE_URL: postgresql://mana:${POSTGRES_PASSWORD:-mana_dev_change_me}@db:5432/mana
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-mana-admin-token-change-me}
     ports:
       - "8080:80"
+
+volumes:
+  mana_pgdata:
