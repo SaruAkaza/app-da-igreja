@@ -13,3 +13,9 @@ Modo: análise de produto para implementação original. Evidência: documentaç
 
 ## Handoff
 Entrega solicitada: aplicativo bíblico original inspirado nas mecânicas de aprendizagem. Pronto para implementação. Escolhas do Maná: identidade lilás/creme, ovelha leitora em SVG original, navegação lateral, biblioteca e progresso local; três unidades com nove lições. Conteúdo original em forma de resumo e paráfrase com referências bíblicas, sem assumir denominação. Sem login de alunos, ranking fictício, backend de sincronização ou cobrança. Prioridades de validação: sequência da trilha, correção e repetição de respostas, XP real, persistência, data local, diálogos e layout móvel.
+
+## Roadmap (Fase 2)
+- **Lições e devocionais por capítulo da Bíblia:** acesso direto a qualquer livro e capítulo (com suporte a traduções/versões), combinando leitura breve, reflexão/anotação e quiz opcional de fixação.
+- **Discipulado (Líder + Colaborador):** vínculo para que um líder acompanhe o progresso, registros do devocional e respostas dos capítulos.
+- **Conquistas dinâmicas:** marcos por hábito/desempenho (streak, XP, precisão), medalha por livro concluído e conquista prime ao completar devocionais em todos os livros.
+- **Infraestrutura no Portainer:** API e banco de dados (PostgreSQL) para sincronização de progresso, feedback e painel `/admin/`.
