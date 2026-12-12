@@ -1,5 +1,10 @@
 # Histórico do Maná Bíblico
 
+## 1.3.2 · em preparação
+
+- As configurações podem ser abertas no celular. O botão ficava escondido em telas de até 600 px, o que impedia trocar nome, meta e aparência e digitar o convite do líder.
+- O botão do topo passa a usar um ícone de ajustes em todas as telas. O progresso salvo no navegador não muda.
+
 ## 1.3.1 · 12/12/2026
 
 - O painel ganha a seção “Cópia de segurança”. Ela entrega o programa que o administrador cola no Google Apps Script para guardar uma cópia diária no Google Drive e permite baixar uma cópia na hora.

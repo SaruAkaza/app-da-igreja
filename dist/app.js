@@ -40,7 +40,7 @@ function activity(xp){const today=dateKey();state.history[today]=(state.history[
 function warning(){return storageOK?'':'<div class="storage-warning">O armazenamento está indisponível. O progresso será mantido apenas enquanto esta página estiver aberta.</div>';}
 function updateChrome(){
  $('#top-xp').textContent=state.xp;$('#top-streak').textContent=streak();$('#profile-name').textContent=state.name;
- const initial=(state.name||'P').trim().charAt(0).toUpperCase();$('#avatar').textContent=initial;$('#top-profile').textContent=initial;
+ const initial=(state.name||'P').trim().charAt(0).toUpperCase();$('#avatar').textContent=initial;
  $('#review-dot').hidden=!state.mistakes.length;
  document.querySelectorAll('[data-nav]').forEach(a=>{a.classList.toggle('active',a.dataset.nav===currentPage);if(a.dataset.nav===currentPage)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  renderRight();

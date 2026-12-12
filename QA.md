@@ -1,5 +1,12 @@
 # Verificação do Maná
 
+## Versão 1.3.2 · resultado local de 12/12/2026
+
+- O defeito foi relatado em um iPhone e reproduzido no domínio em largura de 375 px.
+- `npm test` passou nos 26 casos. Eles não cobrem a visibilidade do botão, conferida no navegador.
+- Em 375 px, o botão abriu as configurações e o tema escuro foi salvo e mantido após recarregar. Em 320 px não houve rolagem lateral. Em 1280 px o botão também apareceu.
+- Pendente: publicar e repetir no iPhone.
+
 ## Versão 1.3.1 · resultado local de 12/12/2026
 
 - `npm test` passou nos 26 casos. Os novos cobrem chave errada, arquivo alterado, acesso sem autorização e o programa do Drive com serviços do Google simulados: agendamento único, limite de 30 cópias, preservação de outros arquivos e falha do servidor.

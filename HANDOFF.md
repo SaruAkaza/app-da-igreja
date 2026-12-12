@@ -10,6 +10,8 @@ Validação local concluída com 18 testes, integração em PostgreSQL 16.16 e v
 
 **Publicada em 12/12/2026: 1.3.1**, da branch `release/v1.3.1` com a tag `portainer/v1.3.1` (commit `9919d98`), com a cópia diária no Google Drive. O programa foi instalado na conta Google do administrador em 12/12/2026. A primeira cópia foi salva e há um acionador diário para `copiarMana`. O uso e a recuperação estão em [DATABASE.md](DATABASE.md), e as pendências, em [QA.md](QA.md).
 
+**Em preparação: 1.3.2**, na branch `release/v1.3.2`, com o botão de configurações visível no celular. As evidências estão em [QA.md](QA.md).
+
 ## Implantação pelo Codex no Portainer
 
 > Prepare e publique o Maná Bíblico v1.2.0 na stack `mana-app` do [Portainer](https://ponteiner.ifbsistemas.cloud/). Use o repositório `SaruAkaza/app-da-igreja`, referência `refs/tags/portainer/v1.2.0` e arquivo `docker-compose.yml`. A branch padrão `master` é de outro aplicativo. Leia ARCHITECTURE.md, DATABASE.md e QA.md nessa tag.
