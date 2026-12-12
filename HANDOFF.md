@@ -6,7 +6,7 @@ Validação local concluída com 18 testes, integração em PostgreSQL 16.16 e v
 
 **Publicada em 12/12/2026.** A stack `mana-app` usa `refs/tags/portainer/v1.2.0` (commit `4717269`) e o domínio responde com a versão 1.2.0. As evidências e o que falta conferir estão em [QA.md](QA.md). O roteiro abaixo fica como referência da publicação.
 
-**Em preparação: 1.3.0**, na branch local `release/v1.3.0`, com login por e-mail e senha no painel. As evidências estão em [QA.md](QA.md). Depois de publicar, abra `/admin/`, escolha “Primeiro acesso ou esqueci a senha” e use a chave de administração uma vez para criar a conta. Até isso acontecer, ninguém entra no painel.
+**Publicada em 12/12/2026: 1.3.0**, da branch `release/v1.3.0` com a tag `portainer/v1.3.0` (commit `235e907`), com login por e-mail e senha no painel. As evidências estão em [QA.md](QA.md). Para o primeiro acesso, abra `/admin/`, escolha “Primeiro acesso ou esqueci a senha” e use a chave de administração uma vez para criar a conta.
 
 ## Implantação pelo Codex no Portainer
 

@@ -1,6 +1,6 @@
 # Histórico do Maná Bíblico
 
-## 1.3.0 · em preparação
+## 1.3.0 · 12/12/2026
 
 - O painel abre com e-mail e senha. A sessão dura 8 horas, ou 30 dias com “Manter conectado”.
 - A chave `ADMIN_TOKEN` deixa de abrir o painel. Ela cria o primeiro acesso e redefine uma senha esquecida, o que encerra as sessões anteriores daquela conta.

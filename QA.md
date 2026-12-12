@@ -5,7 +5,9 @@
 - `npm test` passou nos 23 casos. Os novos cobrem criação do acesso pela chave, login, senha fraca, cookie alterado, sessão vencida, redefinição que encerra sessões e bloqueio por conta com endereços diferentes.
 - `npm run test:postgres` passou em PostgreSQL 16.16 temporário, com a estrutura preparada duas vezes.
 - No navegador local, a chave errada e a senha errada foram recusadas com mensagem própria. O primeiro acesso abriu o painel, a saída encerrou a sessão e o login por e-mail e senha continuou válido após recarregar.
-- Pendente: publicar, criar a conta real no domínio e conferir em celular.
+- No domínio, `/api/health` respondeu 200 com versão `1.3.0`, o resumo sem sessão respondeu 401, o login de conta inexistente foi recusado e os arquivos servidos são idênticos aos da tag.
+- O primeiro acesso foi criado no domínio e o painel abriu com e-mail e senha.
+- Pendente: conferir em celular e guardar um backup fora do servidor.
 
 # Verificação da versão 1.2.0
 
