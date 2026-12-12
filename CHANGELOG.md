@@ -1,6 +1,6 @@
 # Histórico do Maná Bíblico
 
-## 1.3.2 · em preparação
+## 1.3.2 · 12/12/2026
 
 - As configurações podem ser abertas no celular. O botão ficava escondido em telas de até 600 px, o que impedia trocar nome, meta e aparência e digitar o convite do líder.
 - O botão do topo passa a usar um ícone de ajustes em todas as telas. O progresso salvo no navegador não muda.
