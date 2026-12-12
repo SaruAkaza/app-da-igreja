@@ -12,7 +12,7 @@ Validação local concluída com 18 testes, integração em PostgreSQL 16.16 e v
 
 **Publicada em 12/12/2026: 1.3.2**, da branch `release/v1.3.2` com a tag `portainer/v1.3.2` (commit `80daf06`), com o botão de configurações visível no celular. As evidências estão em [QA.md](QA.md).
 
-**Em preparação: 1.4.0**, na branch `release/v1.4.0`, com a lição modelo “Um começo cheio de vida”. Depois do teste no iPhone, o modelo aprovado segue para as outras lições, conforme o [ROADMAP.md](ROADMAP.md).
+**Publicada em 12/12/2026: 1.4.0**, da branch `release/v1.4.0` com a tag `portainer/v1.4.0` (commit `3b86246`), com a lição modelo “Um começo cheio de vida”. Depois do teste no iPhone, o modelo aprovado segue para as outras lições, conforme o [ROADMAP.md](ROADMAP.md).
 
 ## Implantação pelo Codex no Portainer
 

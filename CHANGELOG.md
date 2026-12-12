@@ -1,6 +1,6 @@
 # Histórico do Maná Bíblico
 
-## 1.4.0 · em preparação
+## 1.4.0 · 12/12/2026
 
 - “Um começo cheio de vida” vira a lição modelo: leitura mais completa, 5 perguntas com dificuldade crescente e o quadro “Um olhar a mais” no final.
 - As lições ganham três tipos de pergunta: completar a frase, verdadeiro ou falso e ligar os pares. Ao errar os pares, os certos continuam ligados.

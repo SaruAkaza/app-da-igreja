@@ -5,7 +5,7 @@
 | 1.3.0 | Entrar no painel com e-mail e senha, com recuperação pela chave de administração. Publicada em 12/12/2026. |
 | 1.3.1 | Guardar uma cópia diária e cifrada do banco no Google Drive. Publicada em 12/12/2026. |
 | 1.3.2 | Abrir as configurações no celular. Publicada em 12/12/2026. |
-| 1.4.0 | Testar uma lição modelo com perguntas mais variadas. |
+| 1.4.0 | Testar uma lição modelo com perguntas mais variadas. Publicada em 12/12/2026. |
 | 1.4.1 | Levar o modelo aprovado às outras 11 lições. |
 | 1.5.0 | Ampliar a trilha para cerca de 30 lições, com revisão do conteúdo por alguém da igreja. |
 | 1.6.0 | Ler a Bíblia dentro do app, com uma tradução de uso livre. |

@@ -5,7 +5,8 @@
 - `npm test` passou nos 28 casos. Os novos cobrem acerto, erro e resposta incompleta em cada tipo de pergunta, além do desenho de todas as perguntas publicadas.
 - Em 375 px, a lição modelo foi concluída com erros propositais. Os pares certos foram mantidos na nova tentativa, os erros foram para a revisão, e 3 acertos de primeira em 5 renderam 40 XP.
 - A avaliação com 5 perguntas foi gravada no PostgreSQL temporário. O tema escuro distinguiu resposta escolhida, certa e errada.
-- Pendente: publicar, testar no iPhone e pedir a revisão do conteúdo bíblico a alguém da igreja.
+- No domínio, `/api/health` respondeu 200 com versão `1.4.0`, as rotas protegidas responderam 401 e os cinco arquivos conferidos são idênticos aos da tag. A lição abriu com 5 perguntas, e a avaliação, o líder e o aluno existentes foram preservados.
+- Pendente: testar no iPhone e pedir a revisão do conteúdo bíblico a alguém da igreja.
 
 ## Versão 1.3.2 · resultado local de 12/12/2026
 
