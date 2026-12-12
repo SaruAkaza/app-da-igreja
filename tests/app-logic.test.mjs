@@ -56,7 +56,7 @@ function loadApp(initialState = null) {
     clearTimeout,
   };
   vm.runInNewContext(
-    `${contentSource}\n${bibleBooksSource}\n${appSource}\nthis.__app = { dateKey, dayBefore, streak, bestStreak, unlocked, nextLesson, getAchievements, getDevotionalStats, state, LESSONS, UNITS, BIBLE_BOOKS };`,
+    `${contentSource}\n${bibleBooksSource}\n${appSource}\nthis.__app = { dateKey, dayBefore, streak, bestStreak, unlocked, nextLesson, getAchievements, getDevotionalStats, emptyAnswer, answerReady, answerRight, questionBank, QUESTION_VIEWS, state, LESSONS, UNITS, BIBLE_BOOKS };`,
     sandbox
   );
   return sandbox.__app;
@@ -164,4 +164,35 @@ test('progresso antigo com líder por nome é descartado e ganha segredo de sinc
   const invalid = loadApp({ completed: [], history: {}, leaderCode: 'ABCD1234', syncSecret: 'xyz' });
   assert.equal(invalid.state.leaderCode, '');
   assert.match(invalid.state.syncSecret, /^[0-9a-f]{64}$/);
+});
+
+test('cada tipo de pergunta só libera a verificação quando completo e reconhece o acerto', () => {
+  const app = loadApp();
+  const choice = { type: 'choice', options: ['a', 'b', 'c'], answer: 1 };
+  const order = { type: 'order', words: ['a', 'b', 'c'] };
+  const match = { type: 'match', pairs: [['1', 'a'], ['2', 'b'], ['3', 'c']] };
+  const check = (question, answer) => {
+    const s = { ...app.emptyAnswer(), ...answer };
+    return [app.answerReady(question, s), app.answerReady(question, s) && app.answerRight(question, s)];
+  };
+  for (const type of ['choice', 'complete', 'truth']) {
+    assert.deepEqual(check({ ...choice, type }, {}), [false, false]);
+    assert.deepEqual(check({ ...choice, type }, { selected: 0 }), [true, false]);
+    assert.deepEqual(check({ ...choice, type }, { selected: 1 }), [true, true]);
+  }
+  assert.deepEqual(check(order, { wordOrder: [0, 1] }), [false, false]);
+  assert.deepEqual(check(order, { wordOrder: [1, 0, 2] }), [true, false]);
+  assert.deepEqual(check(order, { wordOrder: [0, 1, 2] }), [true, true]);
+  assert.deepEqual(check(match, { pairs: { 0: 0, 1: 1 } }), [false, false]);
+  assert.deepEqual(check(match, { pairs: { 0: 1, 1: 0, 2: 2 } }), [true, false]);
+  assert.deepEqual(check(match, { pairs: { 0: 0, 1: 1, 2: 2 } }), [true, true]);
+});
+
+test('todas as perguntas publicadas podem ser desenhadas', () => {
+  const app = loadApp();
+  for (const question of app.LESSONS.flatMap((l) => l.questions)) {
+    const html = app.QUESTION_VIEWS[question.type](question, { ...app.emptyAnswer(), bank: app.questionBank(question), checked: false });
+    assert.ok(html.includes('<button'));
+    assert.doesNotMatch(html, /undefined|null|___/);
+  }
 });

@@ -20,7 +20,7 @@ export function validateFeedback(b){
  if((b.mode==='review')!==(b.lessonId==='revisao'))return 'invalid_feedback';
  if(b.helpful!==null&&!['yes','partly','no'].includes(b.helpful))return 'invalid_helpful';
  if(typeof b.comment!=='string'||b.comment.length>1000)return 'invalid_comment';
- if(!Number.isInteger(b.score)||!Number.isInteger(b.total)||b.total<1||b.total>5||b.score<0||b.score>b.total||(b.mode!=='review'&&b.total!==4))return 'invalid_score';
+ if(!Number.isInteger(b.score)||!Number.isInteger(b.total)||b.total<1||b.total>5||b.score<0||b.score>b.total||(b.mode!=='review'&&b.total<4))return 'invalid_score';
  if(!Number.isInteger(b.durationSeconds)||b.durationSeconds<0||b.durationSeconds>7200)return 'invalid_duration';
  return null;
 }

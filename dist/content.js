@@ -7,13 +7,22 @@ const UNITS = [
  {title:'Igreja viva',subtitle:'Os primeiros passos dos discípulos',icon:'spark',short:'Igreja viva'}
 ];
 const q = (prompt,options,answer,explain) => ({type:'choice',prompt,options,answer,explain});
+// complete: frase com ___ no lugar da resposta. truth: verdadeiro ou falso. match: pares [esquerda, direita] já ligados corretamente.
+const complete = (prompt,text,options,answer,explain) => ({type:'complete',prompt,text,options,answer,explain});
+const truth = (prompt,isTrue,explain) => ({type:'truth',prompt,options:['Verdadeiro','Falso'],answer:isTrue?0:1,explain});
+const match = (prompt,pairs,explain) => ({type:'match',prompt,pairs,explain});
 const order = (prompt,words,explain) => ({type:'order',prompt,words,explain});
 const LESSONS = [
- {id:'criacao',unit:0,title:'Um começo cheio de vida',icon:'sun',ref:'Gênesis 1:1–2:3',theme:'Criação e cuidado',reading:'A história bíblica começa com Deus criando os céus e a terra. A luz, os mares, as plantas e os animais fazem parte dessa criação. O ser humano é criado à imagem de Deus. Ao final, Deus vê que tudo é muito bom, e o sétimo dia é apresentado como um dia de descanso.',reflection:'Que pequena atitude de cuidado com a criação você pode praticar hoje?',questions:[
- q('Segundo Gênesis, o que Deus criou no princípio?',['Os céus e a terra','A arca e o templo','As tábuas da lei'],0,'Gênesis 1:1 apresenta Deus como criador dos céus e da terra.'),
- q('O ser humano foi criado…',['Para viver sem responsabilidades','À imagem de Deus','Antes da luz'],1,'Gênesis 1:26–27 liga a humanidade à imagem de Deus, uma base para reconhecer a dignidade das pessoas.'),
- q('Como Deus avaliou o conjunto da criação?',['Como algo sem valor','Como uma obra inacabada','Como algo muito bom'],2,'Em Gênesis 1:31, Deus vê tudo o que fez e considera muito bom.'),
- order('Coloque os acontecimentos na ordem do relato.',['Criação','Descanso no sétimo dia'],'Gênesis 2:2–3 apresenta o descanso no sétimo dia, depois da obra da criação.')
+ {id:'criacao',unit:0,title:'Um começo cheio de vida',icon:'sun',ref:'Gênesis 1:1–2:3',theme:'Criação e cuidado',reading:[
+  'Gênesis abre com um mundo sem forma, vazio e escuro. Então Deus fala, e a luz surge. Dia após dia, algo novo aparece: o céu, a terra seca com suas plantas, o sol, a lua e as estrelas, os peixes e as aves.',
+  'No sexto dia vêm os animais terrestres e, por fim, o ser humano. Homem e mulher são criados à imagem de Deus e recebem responsabilidade sobre a criação.',
+  'Deus olha para tudo o que fez e vê que é muito bom. No sétimo dia, ele descansa e faz desse dia um dia santo.'
+ ],insight:'Os dias parecem conversar entre si. No primeiro, luz e escuridão são separadas. No quarto, surgem o sol, a lua e as estrelas. O segundo prepara o céu e as águas, e o quinto traz as aves e os peixes. O terceiro faz surgir a terra seca, e o sexto traz os animais e o ser humano. Muitos leitores percebem aí um lugar preparado com cuidado antes de receber vida.',reflection:'Que pequena atitude de cuidado com a criação ou com alguém você pode praticar hoje?',questions:[
+ complete('Complete o primeiro versículo da Bíblia.','No princípio criou Deus ___.',['o sol e a lua','os céus e a terra','o homem e a mulher'],1,'Gênesis 1:1 abre a Bíblia falando da criação dos céus e da terra. O sol e a lua aparecem no quarto dia, e o ser humano, no sexto.'),
+ truth('No relato de Gênesis 1, a luz aparece antes do sol.',true,'A luz surge no primeiro dia (1:3), e o sol, a lua e as estrelas são feitos no quarto (1:14–19).'),
+ match('Ligue cada dia ao que aparece nele.',[['1º dia','Luz'],['3º dia','Terra seca e plantas'],['4º dia','Sol, lua e estrelas'],['5º dia','Peixes e aves']],'A luz surge no primeiro dia (1:3–5), a terra seca e as plantas no terceiro (1:9–13), os astros no quarto (1:14–19), os peixes e as aves no quinto (1:20–23).'),
+ q('O que Gênesis 1 diz somente sobre o ser humano?',['Foi criado no sexto dia','Recebeu a ordem de se multiplicar','Foi criado à imagem de Deus'],2,'Os animais terrestres também são do sexto dia (1:24–25), e os peixes e as aves também recebem a ordem de se multiplicar (1:22). Só o ser humano é descrito como criado à imagem de Deus (1:26–27).'),
+ q('Alguém chega à igreja pela primeira vez e fica sozinho em um canto. Qual atitude combina com Gênesis 1:27?',['Esperar que a liderança perceba e vá até lá','Ir ao encontro da pessoa, porque ela tem valor diante de Deus','Conversar só depois de saber se ela vai continuar vindo'],1,'Se toda pessoa foi criada à imagem de Deus, o valor dela não depende de cargo, costume ou tempo de igreja. Acolher é um jeito de reconhecer isso.')
  ]},
  {id:'jardim',unit:0,title:'Um jardim para cuidar',icon:'leaf',ref:'Gênesis 2:8–17; 3:1–13',theme:'Cuidado e escolhas',reading:'Deus coloca o ser humano no jardim do Éden para cultivá-lo e guardá-lo. O jardim oferece alimento e vida, mas existe uma orientação sobre a árvore do conhecimento do bem e do mal. A narrativa da desobediência mostra que nossas escolhas têm consequências e afetam nossos relacionamentos.',reflection:'De que pessoa, lugar ou responsabilidade você pode cuidar melhor?',questions:[
  q('Qual tarefa o ser humano recebeu no jardim?',['Construir uma cidade','Cultivar e guardar o jardim','Dar nome às estrelas'],1,'Em Gênesis 2:15, a tarefa é cultivar e guardar o jardim.'),

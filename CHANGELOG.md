@@ -1,5 +1,12 @@
 # Histórico do Maná Bíblico
 
+## 1.4.0 · em preparação
+
+- “Um começo cheio de vida” vira a lição modelo: leitura mais completa, 5 perguntas com dificuldade crescente e o quadro “Um olhar a mais” no final.
+- As lições ganham três tipos de pergunta: completar a frase, verdadeiro ou falso e ligar os pares. Ao errar os pares, os certos continuam ligados.
+- O servidor aceita avaliações de lições com 4 ou 5 perguntas. O banco não muda, e o progresso salvo no navegador é preservado.
+- No tema escuro, a resposta escolhida, a certa e a errada voltam a ter cores diferentes.
+
 ## 1.3.2 · 12/12/2026
 
 - As configurações podem ser abertas no celular. O botão ficava escondido em telas de até 600 px, o que impedia trocar nome, meta e aparência e digitar o convite do líder.

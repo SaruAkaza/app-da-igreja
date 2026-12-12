@@ -1,5 +1,12 @@
 # Verificação do Maná
 
+## Versão 1.4.0 · resultado local de 12/12/2026
+
+- `npm test` passou nos 28 casos. Os novos cobrem acerto, erro e resposta incompleta em cada tipo de pergunta, além do desenho de todas as perguntas publicadas.
+- Em 375 px, a lição modelo foi concluída com erros propositais. Os pares certos foram mantidos na nova tentativa, os erros foram para a revisão, e 3 acertos de primeira em 5 renderam 40 XP.
+- A avaliação com 5 perguntas foi gravada no PostgreSQL temporário. O tema escuro distinguiu resposta escolhida, certa e errada.
+- Pendente: publicar, testar no iPhone e pedir a revisão do conteúdo bíblico a alguém da igreja.
+
 ## Versão 1.3.2 · resultado local de 12/12/2026
 
 - O defeito foi relatado em um iPhone e reproduzido no domínio em largura de 375 px.

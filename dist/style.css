@@ -36,3 +36,10 @@
 [data-theme="dark"] .unit-header{background:#222a22;border-color:#323f32}[data-theme="dark"] .unit-header h3{color:#b7d1ad}
 [data-theme="dark"] .verse-card{background:#262420;border-color:#38352e}[data-theme="dark"] .verse-card blockquote{color:#d5ccb5}
 [data-theme="dark"] .sidebar{background:#1b1820f5}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.verse-gap{margin-top:20px;padding:18px 20px;border-radius:11px;background:#f7f3fa;color:#6b5579;font:700 18px/1.9 var(--round)}.blank{display:inline-block;min-width:110px;border-bottom:2px dashed #b89fcb;line-height:1.4}.blank.filled{min-width:0;border-bottom-style:solid;color:var(--purple)}
+.match-board{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:23px}.match-column{display:grid;grid-auto-rows:1fr;gap:11px;min-width:0}.match-item{height:100%;gap:10px}
+.insight{text-align:left;margin:20px 0 16px;padding:16px 20px;border-radius:11px;background:#f3edf8;color:#6b5579;font-size:13px;line-height:1.8}.insight strong{display:block;margin-bottom:4px;font:800 15px var(--round)}
+@media(max-width:600px){.verse-gap{font-size:16px;padding:15px}.match-board{gap:9px}.match-item{padding:10px 9px;gap:8px}}
+[data-theme="dark"] .choice.selected{background:#3a3050;border-color:#a589d6;color:#eadffb}[data-theme="dark"] .choice.correct{background:#26352a;border-color:#89aa81;color:#cfe5c8}[data-theme="dark"] .choice.wrong{background:#3d2923;border-color:#d4a395;color:#f3cfc2}
+[data-theme="dark"] .choice-key{border-color:#4a4157}[data-theme="dark"] .verse-gap,[data-theme="dark"] .insight,[data-theme="dark"] .word-answer{background:#2a2433;color:#d9cbe8}[data-theme="dark"] .answer-note{background:#253124;color:#bfd6b8}[data-theme="dark"] .answer-note.wrong{background:#38291f;color:#ebc7a8}
