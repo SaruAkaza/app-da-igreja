@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { Pool } from 'pg';
+import { createBackup, decryptBackup, readDatabase, restoreDatabase } from '../server/backup.mjs';
 import { createHandler, ensureSchema } from '../server/node-server.mjs';
 import { LESSON_IDS } from '../server/worker.mjs';
 
@@ -84,4 +85,21 @@ test('PostgreSQL aceita as avaliações e mantém os vínculos ao renovar o conv
   assert.equal(rows[0].xp, 65);
   await request('/api/admin/leaders/status', { id: leader.id, active: false });
   await request(sync, student, 400);
+
+  // A cópia precisa voltar idêntica em um banco vazio e recusar um banco em uso.
+  const backup = await decryptBackup(await createBackup(pool, adminToken, 'teste'), adminToken);
+  assert.equal('request_limits' in backup.tables, false);
+  const restoredSchema = schema + '_copia';
+  await pool.query('CREATE SCHEMA ' + restoredSchema);
+  const restored = new Pool({ connectionString, options: '-c search_path=' + restoredSchema });
+  try {
+    await ensureSchema(restored);
+    const counts = await restoreDatabase(restored, backup);
+    assert.deepEqual(counts, { admin_accounts: 1, discipleship_progress: 1, leaders: 1, quiz_feedback: lessons.length });
+    assert.deepEqual((await readDatabase(restored, 'teste')).tables, backup.tables);
+    await assert.rejects(restoreDatabase(restored, backup), /database_not_empty/);
+  } finally {
+    await restored.end();
+    await pool.query('DROP SCHEMA ' + restoredSchema + ' CASCADE');
+  }
 });

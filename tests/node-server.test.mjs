@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import manifest from '../package.json' with { type: 'json' };
+import { decryptBackup, downloadToken, driveScript, encryptBackup } from '../server/backup.mjs';
 import { createHandler, validateSync, normalizeInvite, newInviteCode, normalizeEmail, passwordProblem, hashPassword, verifyPassword } from '../server/node-server.mjs';
 
 function createMockPool() {
@@ -16,7 +17,10 @@ function createMockPool() {
     feedback,
     discipleship,
     limits,
+    async connect() { return { query: this.query, release() {} }; },
     async query(sql, params = []) {
+      if (sql.includes('FROM information_schema.tables')) return { rows: [{ table_name: 'quiz_feedback' }, { table_name: 'request_limits' }] };
+      if (sql.startsWith('SELECT to_jsonb(t)')) return { rows: feedback.map((row) => ({ row })) };
       if (sql === 'SELECT 1') return { rows: [{ '?column?': 1 }], rowCount: 1 };
       if (sql.startsWith('INSERT INTO admin_accounts')) {
         const [id, email, password_hash] = params;
@@ -388,4 +392,99 @@ test('erros repetidos bloqueiam a conta mesmo vindos de endereços diferentes', 
     // Quem tem a chave ainda consegue recuperar o acesso.
     assert.equal((await setup(base)).status, 200);
   });
+});
+
+test('a cópia só abre com a chave certa e detecta arquivo alterado', async () => {
+  const data = { tables: { leaders: [{ name: 'Líder João' }] } };
+  const file = await encryptBackup(data, 'chave certa');
+  assert.deepEqual(await decryptBackup(file, 'chave certa'), data);
+  assert.equal(file.includes('João'), false);
+  await assert.rejects(decryptBackup(file, 'chave errada'), /wrong_key_or_damaged_file/);
+  await assert.rejects(decryptBackup(file.subarray(0, file.length - 1), 'chave certa'), /wrong_key_or_damaged_file/);
+  const changed = Buffer.from(file);
+  changed[changed.length - 1] ^= 1;
+  await assert.rejects(decryptBackup(changed, 'chave certa'), /wrong_key_or_damaged_file/);
+  await assert.rejects(decryptBackup(Buffer.from('<html>erro</html>'), 'chave certa'), /invalid_backup_file/);
+});
+
+test('a cópia exige o código do Drive ou a sessão do painel', async () => {
+  const pool = createMockPool();
+  pool.feedback.push({ id: '1', comment: 'comentário reservado' });
+  const key = 'test-secret-token';
+  await withServer(pool, async (base) => {
+    const get = (path, headers) => fetch(base + path, { headers });
+    assert.equal((await get('/api/backup')).status, 401);
+    // A chave de administração não é aceita no lugar do código do Drive.
+    assert.equal((await get('/api/backup', { Authorization: `Bearer ${key}` })).status, 401);
+    assert.equal((await get('/api/admin/backup')).status, 401);
+    assert.equal((await get('/api/admin/backup/script', { Authorization: `Bearer ${downloadToken(key)}` })).status, 401);
+
+    const file = await get('/api/backup', { Authorization: `Bearer ${downloadToken(key)}` });
+    assert.equal(file.status, 200);
+    assert.equal(file.headers.get('cache-control'), 'no-store');
+    const bytes = Buffer.from(await file.arrayBuffer());
+    assert.equal(bytes.includes('reservado'), false);
+    assert.deepEqual((await decryptBackup(bytes, key)).tables, { quiz_feedback: pool.feedback });
+
+    const cookie = await adminLogin(base);
+    assert.match((await get('/api/admin/backup', { Cookie: cookie })).headers.get('content-disposition'), /mana-\d{4}-\d{2}-\d{2}-\d{4}\.backup/);
+    const { script } = await (await get('/api/admin/backup/script', { Cookie: cookie })).json();
+    assert.ok(script.includes(JSON.stringify(base)) && script.includes(downloadToken(key)));
+    assert.equal(script.includes(key), false);
+  });
+});
+
+// Executa o programa do Drive com serviços do Google simulados.
+function runDriveScript({ status = 200, content, names = [] }) {
+  const asFile = (name, bytes) => ({ name, bytes, trashed: false, getName: () => name, setTrashed(v) { this.trashed = v; } });
+  const files = names.map((name) => asFile(name));
+  const triggers = [{ getHandlerFunction: () => 'copiarMana' }, { getHandlerFunction: () => 'outra' }];
+  const folder = {
+    getId: () => 'pasta', isTrashed: () => false,
+    createFile: (blob) => files.push(asFile(blob.name, blob.bytes)),
+    getFiles() { let i = 0; return { hasNext: () => i < files.length, next: () => files[i++] }; },
+  };
+  const props = {}, requests = [];
+  let folders = 0;
+  const google = {
+    console: { log() {} },
+    UrlFetchApp: { fetch: (url, options) => { requests.push({ url, options }); return { getResponseCode: () => status, getContent: () => [...content] }; } },
+    Utilities: {
+      newBlob: (bytes, type, name) => ({ bytes, name, getDataAsString: () => Buffer.from(bytes).toString() }),
+      formatDate: () => '2026-12-31-0300',
+    },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+    DriveApp: { getFolderById: () => folder, createFolder: () => { folders++; return folder; } },
+    ScriptApp: {
+      getProjectTriggers: () => [...triggers],
+      deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1),
+      newTrigger: (fn) => ({ timeBased() { return this; }, everyDays() { return this; }, atHour() { return this; }, create() { triggers.push({ getHandlerFunction: () => fn }); } }),
+    },
+  };
+  const code = driveScript('https://mana.example', 'chave');
+  const run = new Function(...Object.keys(google), `${code}\nreturn { instalar, copiarMana };`)(...Object.values(google));
+  return { run, files, triggers, requests, folders: () => folders };
+}
+
+test('o programa do Drive guarda a cópia, mantém 30 e preserva outros arquivos', async () => {
+  const content = await encryptBackup({ tables: {} }, 'chave');
+  const old = Array.from({ length: 30 }, (_, i) => `mana-2026-11-${String(i + 1).padStart(2, '0')}-0300.backup`);
+  const drive = runDriveScript({ content, names: ['foto.jpg', ...old] });
+  drive.run.instalar();
+  assert.equal(drive.requests[0].url, 'https://mana.example/api/backup');
+  assert.equal(drive.requests[0].options.headers.Authorization, `Bearer ${downloadToken('chave')}`);
+  const saved = drive.files.at(-1);
+  assert.equal(saved.name, 'mana-2026-12-31-0300.backup');
+  assert.deepEqual(Buffer.from(saved.bytes), content);
+  assert.deepEqual(drive.files.filter((f) => f.trashed).map((f) => f.name), [old[0]]);
+  assert.deepEqual(drive.triggers.map((t) => t.getHandlerFunction()), ['outra', 'copiarMana']);
+  drive.run.copiarMana();
+  assert.equal(drive.folders(), 1);
+
+  for (const bad of [{ status: 500, content }, { content: Buffer.from('<html>manutenção</html>') }]) {
+    const failed = runDriveScript({ ...bad, names: old });
+    assert.throws(() => failed.run.instalar());
+    assert.equal(failed.files.length, 30);
+    assert.equal(failed.files.some((f) => f.trashed), false);
+  }
 });

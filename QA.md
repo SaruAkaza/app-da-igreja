@@ -1,5 +1,13 @@
 # Verificação do Maná
 
+## Versão 1.3.1 · resultado local de 12/12/2026
+
+- `npm test` passou nos 26 casos. Os novos cobrem chave errada, arquivo alterado, acesso sem autorização e o programa do Drive com serviços do Google simulados: agendamento único, limite de 30 cópias, preservação de outros arquivos e falha do servidor.
+- `npm run test:postgres` passou em PostgreSQL 16.16 temporário, com recuperação em um esquema vazio e recusa de um banco em uso.
+- Ensaio completo com dados fictícios: a cópia baixada de `/api/backup` foi recuperada em outro banco por `server/restore-backup.mjs`, e as quatro tabelas ficaram idênticas.
+- No navegador local, os dois botões funcionaram, inclusive a alternativa para quando o navegador impede a cópia do texto.
+- Pendente: publicar, executar o programa em uma conta Google real, conferir no dia seguinte a primeira execução agendada e abrir uma cópia vinda do Drive.
+
 ## Versão 1.3.0 · resultado local de 12/12/2026
 
 - `npm test` passou nos 23 casos. Os novos cobrem criação do acesso pela chave, login, senha fraca, cookie alterado, sessão vencida, redefinição que encerra sessões e bloqueio por conta com endereços diferentes.

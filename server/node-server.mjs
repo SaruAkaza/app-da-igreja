@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { Pool } from 'pg';
 import { validateFeedback, DIFFICULTIES, LESSON_IDS } from './worker.mjs';
+import { createBackup, downloadToken, driveScript } from './backup.mjs';
 import manifest from '../package.json' with { type: 'json' };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -110,6 +111,19 @@ function sendJson(res, value, status = 200, extraHeaders = {}) {
     ...extraHeaders,
   });
   res.end(body);
+}
+
+async function sendBackup(res, pool, secret, appVersion) {
+  const file = await createBackup(pool, secret, appVersion);
+  const stamp = new Date().toISOString().slice(0, 16).replace('T', '-').replace(':', '');
+  res.writeHead(200, {
+    'Content-Type': 'application/octet-stream',
+    'Content-Length': file.length,
+    'Content-Disposition': `attachment; filename="mana-${stamp}.backup"`,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(file);
 }
 
 const sendFail = (res, code, status = 400) => sendJson(res, { error: code }, status);
@@ -351,6 +365,13 @@ export function createHandler({ pool, adminToken, appVersion = manifest.version,
           return sendJson(res, { synced: true, leaderName: leader.name }, 200);
         }
 
+        // Usado pela rotina do Google Drive. O arquivo sai cifrado com a chave de administração.
+        if (pathname === '/api/backup' && req.method === 'GET') {
+          if (!(await rateLimit(pool, req, adminToken, 'backup', 30, 3600))) return sendFail(res, 'rate_limited', 429);
+          if (!timingSafeEqualStr(req.headers.authorization, `Bearer ${downloadToken(adminToken)}`)) return sendFail(res, 'unauthorized', 401);
+          return await sendBackup(res, pool, adminToken, appVersion);
+        }
+
         if (pathname === '/api/admin/session' && req.method === 'POST') {
           if (!validOrigin(req, url)) return sendFail(res, 'invalid_origin', 403);
           if (!(await rateLimit(pool, req, adminToken, 'login', 12, 3600))) return sendFail(res, 'rate_limited', 429);
@@ -436,6 +457,9 @@ export function createHandler({ pool, adminToken, appVersion = manifest.version,
           }
 
           if (req.method !== 'GET') return sendFail(res, 'method_not_allowed', 405);
+
+          if (pathname === '/api/admin/backup') return await sendBackup(res, pool, adminToken, appVersion);
+          if (pathname === '/api/admin/backup/script') return sendJson(res, { script: driveScript(url.origin, adminToken) });
 
           if (pathname === '/api/admin/leaders') {
             const result = await pool.query(

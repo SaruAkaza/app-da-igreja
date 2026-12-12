@@ -2,7 +2,7 @@
 
 O endereço público é [mana.ifbsistemas.cloud](https://mana.ifbsistemas.cloud/). No [Portainer](https://ponteiner.ifbsistemas.cloud/), a stack `mana-app` usa o Compose do projeto. O serviço `mana` expõe a aplicação em `8080:80`. O serviço `db` fica na rede interna da stack. Confira também [o diagrama](Mana-Biblico.mmd).
 
-O Node serve `dist/`, o painel e as rotas `/api/`. O proxy precisa encaminhar o domínio inteiro para o mesmo serviço, preservar o host original e informar o protocolo HTTPS. O painel usa sessão em cookie HttpOnly, aberta com e-mail e senha. A chave de administração pertence ao ambiente do servidor. Ela assina as sessões, cria o primeiro acesso e redefine senhas, por isso trocá-la encerra todas as sessões sem apagar as contas.
+O Node serve `dist/`, o painel e as rotas `/api/`. O proxy precisa encaminhar o domínio inteiro para o mesmo serviço, preservar o host original e informar o protocolo HTTPS. O painel usa sessão em cookie HttpOnly, aberta com e-mail e senha. A chave de administração pertence ao ambiente do servidor. Ela assina as sessões, cria o primeiro acesso e redefine senhas, por isso trocá-la encerra todas as sessões sem apagar as contas. Ela também protege as cópias de segurança. Antes de trocá-la, leia [a seção sobre a cópia diária](DATABASE.md#cópia-diária-no-google-drive).
 
 ## Publicar no Portainer
 

@@ -38,4 +38,22 @@ Guarde a cópia cifrada fora do servidor e remova a cópia temporária do contê
 pg_restore --exit-on-error --no-owner --no-privileges -d mana_restauracao ./mana-pre-1.2.0.dump
 ```
 
-Compare contagens e datas com a origem. Confira o painel e o vínculo de teste nessa cópia antes de registrar que a restauração passou. A rotina automática de backup ainda depende de configuração no servidor.
+Compare contagens e datas com a origem. Confira o painel e o vínculo de teste nessa cópia antes de registrar que a restauração passou.
+
+## Cópia diária no Google Drive
+
+O Google Apps Script da conta do administrador busca `/api/backup` toda madrugada e salva o arquivo na pasta “Backups do Maná”. O servidor não guarda nenhuma credencial do Google.
+
+- **Ligar:** no painel, em “Cópia de segurança”, escolha “Copiar programa do Google Drive”. Cole em um projeto novo do [Google Apps Script](https://script.google.com/), salve e execute `instalar`. O Google pede autorização para acessar o Drive e agendar a rotina.
+- **Conteúdo:** todas as tabelas, lidas no mesmo instante, exceto `request_limits`. Tabelas futuras entram automaticamente. O histórico guardado no navegador do aluno não faz parte da cópia.
+- **Proteção:** AES-256-GCM com chave derivada de `ADMIN_TOKEN`. Sem essa chave, a cópia não abre. Guarde-a fora do servidor e do Drive.
+- **Ao trocar `ADMIN_TOKEN`:** copie o programa de novo no painel e cole no lugar do antigo. Guarde também a chave anterior enquanto existirem cópias feitas com ela.
+- **Falhas:** o Apps Script avisa por e-mail o dono do programa quando uma execução agendada falha. As cópias antigas só vão para a lixeira depois que uma nova é salva.
+
+Para conferir uma cópia sem tocar em banco algum, defina `MANA_BACKUP_KEY` no ambiente e rode o comando abaixo. Ele mostra a data e a quantidade de registros.
+
+```sh
+node server/restore-backup.mjs mana-AAAA-MM-DD-HHMM.backup
+```
+
+Para recuperar, aponte `DATABASE_URL` ou as variáveis `PG*` para um banco vazio e acrescente `--restaurar`. O programa prepara a estrutura e recusa um banco que já tenha dados.
