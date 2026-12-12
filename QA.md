@@ -7,7 +7,8 @@
 - Ensaio completo com dados fictícios: a cópia baixada de `/api/backup` foi recuperada em outro banco por `server/restore-backup.mjs`, e as quatro tabelas ficaram idênticas.
 - No navegador local, os dois botões funcionaram, inclusive a alternativa para quando o navegador impede a cópia do texto.
 - No domínio, `/api/health` respondeu 200 com versão `1.3.1`. As rotas da cópia e o resumo responderam 401 sem autorização, os cinco arquivos conferidos são idênticos aos da tag e os dois contêineres ficaram saudáveis.
-- Pendente: executar o programa em uma conta Google real, conferir no dia seguinte a primeira execução agendada e abrir uma cópia vinda do Drive.
+- Na conta Google do administrador, `instalar` terminou sem erro, o arquivo `.backup` apareceu no Drive e ficou um único acionador diário.
+- Pendente: conferir no dia seguinte a primeira execução agendada, abrir uma cópia vinda do Drive com a chave e testar em celular real.
 
 ## Versão 1.3.0 · resultado local de 12/12/2026
 
