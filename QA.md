@@ -8,7 +8,8 @@
 - No navegador local, os dois botões funcionaram, inclusive a alternativa para quando o navegador impede a cópia do texto.
 - No domínio, `/api/health` respondeu 200 com versão `1.3.1`. As rotas da cópia e o resumo responderam 401 sem autorização, os cinco arquivos conferidos são idênticos aos da tag e os dois contêineres ficaram saudáveis.
 - Na conta Google do administrador, `instalar` terminou sem erro, o arquivo `.backup` apareceu no Drive e ficou um único acionador diário.
-- Pendente: conferir no dia seguinte a primeira execução agendada, abrir uma cópia vinda do Drive com a chave e testar em celular real.
+- Em um iPhone real, o administrador concluiu uma lição no domínio e enviou a avaliação, que foi gravada com a versão `1.3.1` e retornada pela API do painel.
+- Pendente: conferir no dia seguinte a primeira execução agendada, abrir uma cópia vinda do Drive com a chave e, em celular, conferir Devocional, Conquistas e tema.
 
 ## Versão 1.3.0 · resultado local de 12/12/2026
 
