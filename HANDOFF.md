@@ -8,7 +8,7 @@ Validação local concluída com 18 testes, integração em PostgreSQL 16.16 e v
 
 **Publicada em 12/12/2026: 1.3.0**, da branch `release/v1.3.0` com a tag `portainer/v1.3.0` (commit `235e907`), com login por e-mail e senha no painel. As evidências estão em [QA.md](QA.md). Para o primeiro acesso, abra `/admin/`, escolha “Primeiro acesso ou esqueci a senha” e use a chave de administração uma vez para criar a conta.
 
-**Em preparação: 1.3.1**, na branch `release/v1.3.1`, com a cópia diária no Google Drive. O uso e a recuperação estão em [DATABASE.md](DATABASE.md), e as pendências, em [QA.md](QA.md).
+**Publicada em 12/12/2026: 1.3.1**, da branch `release/v1.3.1` com a tag `portainer/v1.3.1` (commit `9919d98`), com a cópia diária no Google Drive. A rotina só funciona depois que o administrador instala o programa na conta Google. O uso e a recuperação estão em [DATABASE.md](DATABASE.md), e as pendências, em [QA.md](QA.md).
 
 ## Implantação pelo Codex no Portainer
 

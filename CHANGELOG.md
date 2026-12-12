@@ -1,6 +1,6 @@
 # Histórico do Maná Bíblico
 
-## 1.3.1 · em preparação
+## 1.3.1 · 12/12/2026
 
 - O painel ganha a seção “Cópia de segurança”. Ela entrega o programa que o administrador cola no Google Apps Script para guardar uma cópia diária no Google Drive e permite baixar uma cópia na hora.
 - A cópia sai cifrada com a chave `ADMIN_TOKEN`. O programa do Drive recebe apenas um código que baixa o arquivo cifrado e mantém as 30 cópias mais recentes.
