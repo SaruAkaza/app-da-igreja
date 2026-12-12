@@ -1,3 +1,12 @@
+# Verificação do Maná
+
+## Versão 1.3.0 · resultado local de 12/12/2026
+
+- `npm test` passou nos 23 casos. Os novos cobrem criação do acesso pela chave, login, senha fraca, cookie alterado, sessão vencida, redefinição que encerra sessões e bloqueio por conta com endereços diferentes.
+- `npm run test:postgres` passou em PostgreSQL 16.16 temporário, com a estrutura preparada duas vezes.
+- No navegador local, a chave errada e a senha errada foram recusadas com mensagem própria. O primeiro acesso abriu o painel, a saída encerrou a sessão e o login por e-mail e senha continuou válido após recarregar.
+- Pendente: publicar, criar a conta real no domínio e conferir em celular.
+
 # Verificação da versão 1.2.0
 
 ## Resultado local de 11/12/2026
@@ -11,6 +20,15 @@
 - A stack estava na referência `refs/heads/main` no commit `eda8210`. O domínio respondeu com 200 e versão 1.1.0 em `/api/health` e 401 em `/api/admin/summary` sem sessão. A imagem foi preservada no servidor como `mana-app-mana:rollback-1.1.0-eda8210`.
 - O PostgreSQL 16.16 dedicado usava o volume `mana-app_mana_pgdata`. O backup foi restaurado em uma base separada. As três tabelas e a visão de relatórios estavam vazias na origem e na restauração. A comparação do SQL mostrou somente uma diferença de parênteses em uma restrição de pontuação. A cópia no próprio volume não protege contra perda do servidor.
 - No computador de desenvolvimento, o esquema recriado pelo código do commit `eda8210` passou pela atualização duas vezes. A estrutura resultante incluiu a tabela `leaders` e as colunas `invite_hash`, `secret_hash` e `leader_id`. O teste de integração passou novamente.
+
+## Publicação no domínio em 12/12/2026
+
+- Antes de publicar, as tabelas `quiz_feedback`, `discipleship_progress` e `request_limits` estavam vazias. O arquivo de backup de 11/12 foi localizado no volume do banco. Não há cópia externa confirmada.
+- A stack passou para `refs/tags/portainer/v1.2.0`, com as variáveis exigidas preenchidas. `mana-db` e `mana-app` ficaram saudáveis, o volume `mana-app_mana_pgdata` foi preservado e a imagem `mana-app-mana:rollback-1.1.0-eda8210` continua no servidor.
+- `/api/health` respondeu HTTP 200 com `ok: true` e versão `1.2.0`. Sem sessão, `/api/admin/summary` respondeu 401.
+- A página inicial e o painel solicitam JS e CSS com `?v=1.2.0`. Os seis arquivos servidos são idênticos aos da tag.
+- No navegador, em largura estreita, Conquistas exibiu 12 lições e a busca por “salmos” no Devocional manteve o foco e filtrou o livro.
+- Pendente: entrar no painel com a chave nova, conferir filtros e CSV, testar em celular real e em um navegador que já tinha visitado a versão 1.1.0, e guardar um backup fora do servidor.
 
 ## Conferência no domínio após a publicação
 

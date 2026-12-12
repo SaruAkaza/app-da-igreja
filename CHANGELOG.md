@@ -1,5 +1,12 @@
 # Histórico do Maná Bíblico
 
+## 1.3.0 · em preparação
+
+- O painel abre com e-mail e senha. A sessão dura 8 horas, ou 30 dias com “Manter conectado”.
+- A chave `ADMIN_TOKEN` deixa de abrir o painel. Ela cria o primeiro acesso e redefine uma senha esquecida, o que encerra as sessões anteriores daquela conta.
+- O servidor guarda somente o hash scrypt da senha, limita tentativas por endereço e por conta e não informa se um e-mail existe.
+- O banco ganha a tabela `admin_accounts`. A mudança é aditiva.
+
 ## 1.2.0 · 11/12/2026
 
 - Consolidamos o servidor Node.js, o PostgreSQL 16 dedicado, o devocional por capítulo, o tema escuro e as conquistas dinâmicas.

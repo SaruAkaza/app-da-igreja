@@ -3,19 +3,32 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import manifest from '../package.json' with { type: 'json' };
-import { createHandler, validateSync, normalizeInvite, newInviteCode } from '../server/node-server.mjs';
+import { createHandler, validateSync, normalizeInvite, newInviteCode, normalizeEmail, passwordProblem, hashPassword, verifyPassword } from '../server/node-server.mjs';
 
 function createMockPool() {
   const feedback = [];
   const discipleship = new Map();
   const leaders = [];
   const limits = new Map();
+  const accounts = [];
   return {
+    accounts,
     feedback,
     discipleship,
     limits,
     async query(sql, params = []) {
       if (sql === 'SELECT 1') return { rows: [{ '?column?': 1 }], rowCount: 1 };
+      if (sql.startsWith('INSERT INTO admin_accounts')) {
+        const [id, email, password_hash] = params;
+        let row = accounts.find((a) => a.email === email);
+        if (row) Object.assign(row, { password_hash, session_version: row.session_version + 1 });
+        else accounts.push(row = { id, email, password_hash, session_version: 1 });
+        return { rows: [{ ...row }], rowCount: 1 };
+      }
+      if (sql.includes('FROM admin_accounts WHERE')) {
+        const rows = accounts.filter((a) => (sql.includes('email=$1') ? a.email === params[0] : a.id === params[0] && a.session_version === params[1]));
+        return { rows: rows.map((a) => ({ ...a })), rowCount: rows.length };
+      }
       if (sql.startsWith('SELECT count FROM request_limits')) {
         return { rows: limits.has(params[0]) ? [{ count: limits.get(params[0]) }] : [], rowCount: 1 };
       }
@@ -159,13 +172,7 @@ test('node-server health, feedback and admin auth flow', async () => {
     const unauth = await fetch(`${base}/api/admin/summary`);
     assert.equal(unauth.status, 401);
 
-    const login = await fetch(`${base}/api/admin/session`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: base },
-      body: JSON.stringify({ token: 'test-secret-token' }),
-    });
-    assert.equal(login.status, 200);
-    const cookie = login.headers.get('set-cookie').split(';')[0];
+    const cookie = await adminLogin(base);
 
     const summary = await fetch(`${base}/api/admin/summary`, {
       headers: { Cookie: cookie },
@@ -186,12 +193,16 @@ const progress = (over = {}) => ({
   xp: 120, streak: 3, completedLessons: 4, devotionalsDone: 2, ...over,
 });
 
+const ADMIN = { email: 'admin@exemplo.test', password: 'senha ficticia 42' };
+const cookieOf = (response) => response.headers.get('set-cookie').split(';')[0];
+const setup = (base, over = {}) => postJson(base, '/api/admin/setup', { token: 'test-secret-token', ...ADMIN, ...over });
+const signIn = (base, over = {}, headers = {}) => postJson(base, '/api/admin/session', { ...ADMIN, ...over }, headers);
+const summaryStatus = async (base, cookie) => (await fetch(`${base}/api/admin/summary`, { headers: { Cookie: cookie } })).status;
+
 async function adminLogin(base) {
-  const login = await fetch(`${base}/api/admin/session`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base },
-    body: JSON.stringify({ token: 'test-secret-token' }),
-  });
-  return login.headers.get('set-cookie').split(';')[0];
+  const created = await setup(base);
+  assert.equal(created.status, 200);
+  return cookieOf(created);
 }
 
 const postJson = (base, path, body, headers = {}) => fetch(`${base}${path}`, {
@@ -294,5 +305,87 @@ test('códigos errados em sequência bloqueiam novas tentativas do mesmo IP', as
     }
     const locked = await postJson(base, '/api/discipleship/sync', progress({ inviteCode: newInviteCode() }));
     assert.equal(locked.status, 429);
+  });
+});
+
+test('e-mail é normalizado e senhas fracas são recusadas', async () => {
+  assert.equal(normalizeEmail('  Admin@Exemplo.TEST '), 'admin@exemplo.test');
+  for (const bad of ['', 'admin', 'a@b', 'a b@c.com', 'a@b..com', null, 5]) assert.equal(normalizeEmail(bad), '', String(bad));
+  assert.equal(passwordProblem(ADMIN.password, ADMIN.email), null);
+  for (const bad of ['curta', 'aaaaaaaaaaaa', ADMIN.email, 'x1y2z'.repeat(26), undefined]) assert.equal(passwordProblem(bad, ADMIN.email), 'weak_password');
+
+  const hash = await hashPassword('oração da manhã');
+  assert.doesNotMatch(hash, /oração/);
+  assert.notEqual(hash, await hashPassword('oração da manhã'));
+  assert.equal(await verifyPassword('oração da manhã'.normalize('NFD'), hash), true);
+  assert.equal(await verifyPassword('oracao da manha', hash), false);
+  assert.equal(await verifyPassword('qualquer coisa', undefined), false);
+});
+
+test('a chave cria o acesso e depois o painel abre com e-mail e senha', async () => {
+  const pool = createMockPool();
+  await withServer(pool, async (base) => {
+    assert.equal((await signIn(base)).status, 401);
+    assert.equal((await setup(base, { token: 'chave errada' })).status, 401);
+    assert.equal((await setup(base, { email: 'invalido' })).status, 400);
+    assert.equal((await (await setup(base, { password: 'curta' })).json()).error, 'weak_password');
+    assert.equal(pool.accounts.length, 0);
+
+    assert.equal((await setup(base)).status, 200);
+    assert.notEqual(pool.accounts[0].password_hash, ADMIN.password);
+
+    const login = await signIn(base, { email: ' ADMIN@exemplo.test ' });
+    assert.equal(login.status, 200);
+    assert.match(login.headers.get('set-cookie'), /HttpOnly; SameSite=Strict; Path=\/api\/admin; Max-Age=28800/);
+    assert.equal(await summaryStatus(base, cookieOf(login)), 200);
+    const remembered = await signIn(base, { remember: true }, { 'X-Forwarded-Proto': 'https', Origin: base.replace('http:', 'https:') });
+    assert.match(remembered.headers.get('set-cookie'), /Secure;.*Max-Age=2592000/);
+
+    const wrong = await signIn(base, { password: 'senha errada 42' });
+    const unknown = await signIn(base, { email: 'outra@exemplo.test' });
+    assert.equal(wrong.status, 401);
+    assert.deepEqual(await wrong.json(), await unknown.json());
+    // A chave sozinha não abre mais sessão.
+    assert.equal((await postJson(base, '/api/admin/session', { token: 'test-secret-token' })).status, 401);
+    assert.equal((await signIn(base, {}, { Origin: 'https://outro.example' })).status, 403);
+  });
+});
+
+test('redefinir a senha encerra sessões antigas e cookies alterados são recusados', async () => {
+  await withServer(createMockPool(), async (base) => {
+    const old = await adminLogin(base);
+    assert.equal(await summaryStatus(base, old), 200);
+    const [id, version, expires, sig] = old.replace('mana_admin=', '').split('.');
+    const forged = [
+      [id, version, Number(expires) + 1000, sig], [id, 2, expires, sig], [crypto.randomUUID(), version, expires, sig],
+      [id, version, expires, ''], [expires, sig],
+    ];
+    for (const parts of forged) assert.equal(await summaryStatus(base, 'mana_admin=' + parts.join('.')), 401);
+
+    const fresh = cookieOf(await setup(base, { password: 'outra senha 2026' }));
+    assert.equal(await summaryStatus(base, old), 401);
+    assert.equal(await summaryStatus(base, fresh), 200);
+    assert.equal((await signIn(base)).status, 401);
+    assert.equal((await signIn(base, { password: 'outra senha 2026' })).status, 200);
+  });
+});
+
+test('sessão vencida é recusada mesmo com assinatura válida', async (t) => {
+  await withServer(createMockPool(), async (base) => {
+    const cookie = await adminLogin(base);
+    const now = Date.now();
+    t.mock.method(Date, 'now', () => now + 9 * 3600000);
+    assert.equal(await summaryStatus(base, cookie), 401);
+  });
+});
+
+test('erros repetidos bloqueiam a conta mesmo vindos de endereços diferentes', async () => {
+  await withServer(createMockPool(), async (base) => {
+    await adminLogin(base);
+    const attempt = (i, over) => signIn(base, over, { 'CF-Connecting-IP': `192.0.2.${i}` });
+    for (let i = 0; i < 10; i++) assert.equal((await attempt(i, { password: `tentativa ${i} errada` })).status, 401);
+    assert.equal((await attempt(50)).status, 429);
+    // Quem tem a chave ainda consegue recuperar o acesso.
+    assert.equal((await setup(base)).status, 200);
   });
 });

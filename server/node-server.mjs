@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import { Pool } from 'pg';
 import { validateFeedback, DIFFICULTIES, LESSON_IDS } from './worker.mjs';
 import manifest from '../package.json' with { type: 'json' };
@@ -11,6 +12,11 @@ const SECRET = /^[0-9a-f]{64}$/;
 // Sem I, O, 0 e 1 para evitar confusão ao digitar. 32 símbolos dividem 256 por igual.
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const INVITE = /^[A-HJ-NP-Z2-9]{8}$/;
+const EMAIL = /^[^\s@]{1,64}@[^\s@.]+(?:\.[^\s@.]+)+$/;
+const SESSION_SECONDS = 8 * 3600;
+const REMEMBER_SECONDS = 30 * 86400;
+const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const scrypt = promisify(crypto.scrypt);
 const PROGRESS_LIMITS = { xp: 1_000_000, streak: 36_500, completedLessons: 500, devotionalsDone: 1_189 };
 
 const MIME = {
@@ -80,6 +86,14 @@ ALTER TABLE discipleship_progress ADD COLUMN IF NOT EXISTS leader_id TEXT;
 ALTER TABLE discipleship_progress ADD COLUMN IF NOT EXISTS secret_hash TEXT;
 ALTER TABLE discipleship_progress ADD COLUMN IF NOT EXISTS invite_hash TEXT;
 CREATE INDEX IF NOT EXISTS discipleship_leader ON discipleship_progress(leader_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS admin_accounts (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE CHECK(email = lower(email) AND length(email) <= 254),
+  password_hash TEXT NOT NULL,
+  session_version INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 `;
 
 export async function ensureSchema(pool) {
@@ -135,25 +149,67 @@ function validOrigin(req, url) {
   return origin === url.origin;
 }
 
-function isAdmin(req, secret) {
+export function normalizeEmail(value) {
+  const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return email.length <= 254 && EMAIL.test(email) ? email : '';
+}
+
+// Devolve o motivo da recusa ou null. O limite de 128 evita gastar processamento com textos enormes.
+export function passwordProblem(password, email = '') {
+  if (typeof password !== 'string' || password.length < 10 || password.length > 128) return 'weak_password';
+  if (new Set(password).size < 5 || password.trim().toLowerCase() === email) return 'weak_password';
+  return null;
+}
+
+// NFKC faz "ã" valer o mesmo em qualquer teclado ou sistema.
+const derive = (password, salt) => scrypt(password.normalize('NFKC'), salt, 32, SCRYPT);
+
+export async function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  return `scrypt:${salt.toString('hex')}:${(await derive(password, salt)).toString('hex')}`;
+}
+
+// Conta inexistente passa pelo mesmo cálculo, para o tempo de resposta não revelar quais e-mails existem.
+const NO_ACCOUNT = `scrypt:${'0'.repeat(32)}:${'0'.repeat(64)}`;
+
+export async function verifyPassword(password, stored) {
+  const [, salt, hash] = (stored || NO_ACCOUNT).split(':');
+  const match = crypto.timingSafeEqual(await derive(password, Buffer.from(salt, 'hex')), Buffer.from(hash, 'hex'));
+  return Boolean(stored) && match;
+}
+
+function sessionCookie(account, secret, proto, remember) {
+  const seconds = remember ? REMEMBER_SECONDS : SESSION_SECONDS;
+  const value = `${account.id}.${account.session_version}.${Date.now() + seconds * 1000}`;
+  const secure = proto === 'https' ? '; Secure' : '';
+  return `mana_admin=${value}.${hmacHex(`admin:${value}`, secret)}; HttpOnly${secure}; SameSite=Strict; Path=/api/admin; Max-Age=${seconds}`;
+}
+
+// A assinatura prova a origem do cookie. A consulta confirma que a conta existe e que a senha não mudou desde o login.
+async function currentAdmin(pool, req, secret) {
   const raw = req.headers.cookie || '';
   const cookie = raw.split(';').map((s) => s.trim()).find((s) => s.startsWith('mana_admin='))?.slice(11);
-  if (!cookie) return false;
-  const [expires, sig] = cookie.split('.');
-  if (!/^\d+$/.test(expires) || Number(expires) < Date.now() || Number(expires) > Date.now() + 9 * 3600000) {
-    return false;
-  }
-  return timingSafeEqualStr(sig, hmacHex(`admin:${expires}`, secret));
+  const parts = cookie?.split('.') || [];
+  if (parts.length !== 4) return null;
+  const [id, version, expires, sig] = parts;
+  if (!timingSafeEqualStr(sig, hmacHex(`admin:${id}.${version}.${expires}`, secret))) return null;
+  if (!(Number(expires) > Date.now())) return null;
+  const { rows } = await pool.query('SELECT id,email FROM admin_accounts WHERE id=$1 AND session_version=$2', [id, Number(version)]);
+  return rows[0] || null;
 }
 
-function limitKey(req, secret, kind, seconds) {
+function clientIp(req) {
+  return req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'local';
+}
+
+// O limite vale por IP, ou por outro alvo quando informado, como o e-mail de uma conta.
+function limitKey(req, secret, kind, seconds, subject = clientIp(req)) {
   const window = Math.floor(Date.now() / 1000 / seconds);
-  const ip = req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'local';
-  return { digest: hmacHex(`${kind}:${window}:${ip}`, secret), expires: (window + 1) * seconds };
+  return { digest: hmacHex(`${kind}:${window}:${subject}`, secret), expires: (window + 1) * seconds };
 }
 
-async function rateLimit(pool, req, secret, kind, limit, seconds) {
-  const { digest, expires } = limitKey(req, secret, kind, seconds);
+async function rateLimit(pool, req, secret, kind, limit, seconds, subject) {
+  const { digest, expires } = limitKey(req, secret, kind, seconds, subject);
   const { rows } = await pool.query(
     'INSERT INTO request_limits(key,count,expires_at) VALUES ($1,1,$2) ON CONFLICT(key) DO UPDATE SET count=request_limits.count+1 RETURNING count',
     [digest, expires]
@@ -299,19 +355,40 @@ export function createHandler({ pool, adminToken, appVersion = manifest.version,
           if (!validOrigin(req, url)) return sendFail(res, 'invalid_origin', 403);
           if (!(await rateLimit(pool, req, adminToken, 'login', 12, 3600))) return sendFail(res, 'rate_limited', 429);
           const b = await readJsonBody(req);
+          const email = normalizeEmail(b?.email);
+          if (!email || typeof b.password !== 'string' || b.password.length > 128) return sendFail(res, 'invalid_credentials', 401);
+          // Protege a conta mesmo que as tentativas venham de muitos endereços.
+          if (!(await rateLimit(pool, req, adminToken, 'login_account', 10, 900, email))) return sendFail(res, 'rate_limited', 429);
+          const { rows } = await pool.query('SELECT id,password_hash,session_version FROM admin_accounts WHERE email=$1', [email]);
+          if (!(await verifyPassword(b.password, rows[0]?.password_hash))) return sendFail(res, 'invalid_credentials', 401);
+          return sendJson(res, { authenticated: true }, 200, { 'Set-Cookie': sessionCookie(rows[0], adminToken, proto, b.remember === true) });
+        }
+
+        // A chave de administração cria o primeiro acesso e redefine uma senha esquecida.
+        if (pathname === '/api/admin/setup' && req.method === 'POST') {
+          if (!validOrigin(req, url)) return sendFail(res, 'invalid_origin', 403);
+          if (!(await rateLimit(pool, req, adminToken, 'setup', 12, 3600))) return sendFail(res, 'rate_limited', 429);
+          const b = await readJsonBody(req);
           if (!b || typeof b.token !== 'string' || b.token.length > 200 || !timingSafeEqualStr(b.token, adminToken)) {
-            return sendFail(res, 'invalid_credentials', 401);
+            return sendFail(res, 'invalid_key', 401);
           }
-          const expires = String(Date.now() + 8 * 3600000);
-          const sig = hmacHex(`admin:${expires}`, adminToken);
-          const secure = proto === 'https' ? '; Secure' : '';
-          return sendJson(res, { authenticated: true }, 200, {
-            'Set-Cookie': `mana_admin=${expires}.${sig}; HttpOnly${secure}; SameSite=Strict; Path=/api/admin; Max-Age=28800`,
-          });
+          const email = normalizeEmail(b.email);
+          if (!email) return sendFail(res, 'invalid_email');
+          const problem = passwordProblem(b.password, email);
+          if (problem) return sendFail(res, problem);
+          // Mudar session_version encerra as sessões abertas com a senha anterior.
+          const { rows } = await pool.query(
+            `INSERT INTO admin_accounts(id,email,password_hash,created_at,updated_at) VALUES ($1,$2,$3,$4,$4)
+             ON CONFLICT(email) DO UPDATE SET password_hash=EXCLUDED.password_hash,
+               session_version=admin_accounts.session_version+1, updated_at=EXCLUDED.updated_at
+             RETURNING id,session_version`,
+            [crypto.randomUUID(), email, await hashPassword(b.password), new Date().toISOString()]
+          );
+          return sendJson(res, { authenticated: true }, 200, { 'Set-Cookie': sessionCookie(rows[0], adminToken, proto, false) });
         }
 
         if (pathname.startsWith('/api/admin/')) {
-          if (!isAdmin(req, adminToken)) return sendFail(res, 'unauthorized', 401);
+          if (!(await currentAdmin(pool, req, adminToken))) return sendFail(res, 'unauthorized', 401);
           if (pathname === '/api/admin/session' && req.method === 'DELETE') {
             if (!validOrigin(req, url)) return sendFail(res, 'invalid_origin', 403);
             return sendJson(res, { signedOut: true }, 200, {

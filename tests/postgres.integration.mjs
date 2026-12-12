@@ -41,7 +41,19 @@ test('PostgreSQL aceita as avaliações e mantém os vínculos ao renovar o conv
     return result;
   }
 
-  await request('/api/admin/session', { token: adminToken });
+  const admin = { email: 'admin@exemplo.test', password: 'senha ficticia 42' };
+  await request('/api/admin/session', admin, 401);
+  await request('/api/admin/setup', { token: adminToken, ...admin });
+  const firstCookie = cookie;
+  await request('/api/admin/setup', { token: adminToken, ...admin, password: 'outra senha 2026' });
+  cookie = firstCookie;
+  await request('/api/admin/summary', undefined, 401);
+  await request('/api/admin/session', admin, 401);
+  await request('/api/admin/session', { ...admin, password: 'outra senha 2026', remember: true });
+  const accounts = await pool.query('SELECT email,password_hash,session_version FROM admin_accounts');
+  assert.equal(accounts.rowCount, 1);
+  assert.equal(accounts.rows[0].session_version, 2);
+  assert.match(accounts.rows[0].password_hash, /^scrypt:[0-9a-f]{32}:[0-9a-f]{64}$/);
   const lessons = [...LESSON_IDS].filter(id => id !== 'revisao');
   for (const lessonId of lessons) {
     const feedback = {

@@ -18,6 +18,7 @@ Use PostgreSQL 16 dedicado. No Compose, o banco e o usuário se chamam `mana`, o
 | `leaders` | Líder, convite atual e situação do acompanhamento |
 | `discipleship_progress` | Nome e identificador do aluno, vínculo, verificadores, XP, sequência e totais de lições e devocionais |
 | `request_limits` | Contadores temporários por operação |
+| `admin_accounts` | E-mail, hash scrypt da senha e versão de sessão de quem acessa o painel |
 
 Um perfil anterior com líder digitado por nome precisa de um convite para iniciar o novo vínculo. O navegador preserva o histórico local. O servidor reconhece o convite original de um aluno vinculado por meio de `invite_hash` e `secret_hash` e consulta se o líder está ativo. Renovar o código impede novas adesões pelo anterior.
 
